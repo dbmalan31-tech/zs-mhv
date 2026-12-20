@@ -1,5 +1,5 @@
 // Offline support: every file the app needs (including the slip-reading engine) is cached on first visit.
-const VERSION = 'mhv-v22';
+const VERSION = 'mhv-v23';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/store.js', 'js/calc.js', 'js/ui.js', 'js/ocr.js',
@@ -11,8 +11,11 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)));
+  // take over as soon as the new files are cached, so open apps don't keep running an old version
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
 });
+
+self.addEventListener('message', e => { if (e.data === 'skip') self.skipWaiting(); });
 
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));

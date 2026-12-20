@@ -1,5 +1,5 @@
 import { load, onChange, state } from './store.js';
-import { icon, h } from './ui.js';
+import { icon, h, toast } from './ui.js';
 import * as M from './views-money.js';
 import * as D from './views-docs.js';
 import * as S from './views-settings.js';
@@ -113,19 +113,20 @@ async function start() {
   initSync();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => { });
   if ('serviceWorker' in navigator && location.protocol !== 'file:' && !new URLSearchParams(location.search).has('nosw')) {
+    // A new version installs in the background and takes over at once (sw.js skipWaiting); reload once
+    // when it does, so the new code and its data updates run. Look for updates whenever the app is reopened.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      sessionStorage.setItem('mhv-updated', '1');
+      location.reload();
+    });
+    if (sessionStorage.getItem('mhv-updated')) { sessionStorage.removeItem('mhv-updated'); toast('App updated to the latest version', 'good'); }
     navigator.serviceWorker.register('sw.js').then(reg => {
-      reg.addEventListener('updatefound', () => {
-        const nw = reg.installing;
-        nw?.addEventListener('statechange', () => {
-          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-            const bar = document.createElement('div');
-            bar.className = 'update-bar';
-            bar.innerHTML = `A new version of the app is ready. <button class="btn small primary">Reload</button>`;
-            bar.querySelector('button').onclick = () => location.reload();
-            document.body.appendChild(bar);
-          }
-        });
-      });
+      reg.waiting?.postMessage?.('skip');
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => { }); });
     }).catch(err => console.warn('SW registration failed', err));
   }
 }
