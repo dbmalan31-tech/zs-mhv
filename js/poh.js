@@ -9,7 +9,7 @@ const card = (id, section, kind, title, page, items, notes = '') => ({
   items: items.map(([label, value], i) => ({ id: `poh-${id}-${i}`, label, value: value ?? '' }))
 });
 
-export const POH_VERSION = 1;
+export const POH_VERSION = 2;
 
 export function pohRefs() {
   return [
@@ -58,7 +58,7 @@ export function pohRefs() {
     ], 'Rear CG limit is critical for aerobatic flight. Never exceed the load factors regardless of weight.'),
     card('engine', 'limits', L, 'Powerplant limits & gauge markings', 'POH 1-3', [
       ['Engine', 'Lycoming AEIO-360-H1A, 180 hp'],
-      ['Propeller (per POH)', 'Hartzell HC-C2YR-4CF / FC7666A-2, constant speed'],
+      ['Propeller (per POH)', 'Hartzell HC-C2YR-4CF / FC7666A-2, constant speed (ZS-MHV hub matches; see ZS-MHV vs this POH)'],
       ['Fuel, minimum grade', '100/130 (Avgas 100LL)'],
       ['RPM: maximum (red radial)', '2700'],
       ['RPM: green arcs', '500 – 2000 and 2250 – 2700'],
@@ -422,11 +422,52 @@ export function pohRefs() {
   ];
 }
 
+export const AIRCRAFT_FILL = {
+  'Engine': 'Lycoming AEIO-360-H1A, 180 hp, S/N L-21329-51A',
+  'Propeller': 'Hartzell HC-C2YR-4CF constant speed, S/N DN 1855E · Woodward D210688 governor',
+  'Empty weight / CG': '1389.3 lb (630.2 kg) at +12.77 in · useful load 411 lb (M&B 29 Sep 2025)',
+  'Type certificate': 'A21CE (Bellanca Aircraft Corp, built 1980)',
+  'Approved flight manual': 'Bellanca OM-601 (Sept 1979), SACAA acceptance 22 Aug 2012'
+};
+
+export function mhvRefs() {
+  return [
+    card('mhv-diff', 'limits', L, 'ZS-MHV vs this POH: differences', 'CRMA 4229, M&B 29 Sep 2025, AFM acceptance 2012', [
+      ['Which manual is legally approved', 'Bellanca OM-601, Sept 1979 issue: SACAA AFM acceptance 22 Aug 2012 (CAA/FOD/FM 0000000544). This POH is the later American Champion manual: where they differ, the AFM wins.'],
+      ['Built by', 'Bellanca Aircraft Corp, 1980 (S/N 599-80), TC A21CE. POH is written for American Champion aircraft.'],
+      ['Engine', 'Lycoming AEIO-360-H1A, S/N L-21329-51A (POH allows H1A or H1B)'],
+      ['Propeller', 'Hartzell HC-C2YR-4CF hub, S/N DN 1855E: same hub as the POH. Blade model is not on our records: check the blade stamp against FC7666A-2.'],
+      ['Propeller governor (CSU)', 'Woodward D210688, S/N 1484602Y, overhauled 27 Nov 2025 (not specified in the POH)'],
+      ['Magnetos', 'Slick (Champion Aerospace) 4371'],
+      ['Empty weight', '1389.3 lb with full oil, arm 12.77 in. POH sample is 1285 lb with oil: MHV is about 104 lb heavier, so the POH loading example does not apply.'],
+      ['Useful load', '411 lb (1800 − 1389)'],
+      ['Airspeed indicator', 'MPH outer scale, knots inner. Markings match the POH (green to 160, yellow 160–200, red 200 mph).'],
+      ['Tachometer', 'Placard "avoid continuous operation 2000–2250 RPM": matches the POH'],
+      ['Engine instruments', 'Electronics International digital gauges instead of the POH dials: oil pressure/temp with LED bands, EGT/CHT/OAT, and a fuel-flow computer showing gallons used/remaining'],
+      ['Flight instruments', 'AvMap Ultra electronic attitude display (EFIS), g-meter, VSI, turn coordinator'],
+      ['Radios', 'Bendix/King KY 97A COM, Narco AT165 transponder, GPS unit'],
+      ['Oil at last service', '8 qt Aeroshell W100, filter 108-2 (25 Nov 2025)']
+    ], 'From the aircraft\'s own records and photos. Gauge markings in the POH cards still apply: on the digital gauges, use the numbers, not the needle arcs.'),
+    card('mhv-loading', 'limits', L, 'ZS-MHV loading (actual empty weight)', 'M&B Alton Aero 29 Sep 2025', [
+      ['Empty weight (full oil, unusable fuel)', '1389.3 lb (630.2 kg)'],
+      ['Empty CG / moment', '+12.77 in · 17,735 lb-in'],
+      ['Max take-off weight', '1800 lb (816 kg)'],
+      ['Useful load: people + baggage + fuel', '411 lb (186 kg)'],
+      ['Avgas', '6 lb per US gal (40 gal = 240 lb)'],
+      ['Full fuel leaves for people & baggage', '171 lb (77 kg)'],
+      ['Max fuel = (411 − people & bags in lb) ÷ 6', 'e.g. 90 kg solo (198 lb) → 35 gal · two people 140 kg (309 lb) → 17 gal'],
+      ['Do not add oil again', 'The empty weight already includes 8 qt of oil'],
+      ['CG', 'Check with POH section 5 loading graph and envelope, especially for aerobatics (rear CG limit)']
+    ], 'Earlier weight report CA 43-C-08 (14 Jul 2025): 1388.7 lb at 12.71 in. The 29 Sep 2025 mass & balance figures are used here.')
+  ];
+}
+
 export function aircraftCard() {
   return {
-    id: 'ref-aircraft-details', section: 'other', kind: 'list', title: 'Aircraft details', page: 'AFM cover', notes: '', fileIds: [],
-    items: [['Registration', 'ZS-MHV'], ['Type', 'Bellanca 8KCAB Super Decathlon'], ['Serial number', '599-80'],
-      ['Engine', 'Lycoming AEIO-360-H1A, 180 hp'], ['Propeller', ''], ['Empty weight / CG', ''], ['Home base', '']]
+    id: 'ref-aircraft-details', section: 'other', kind: 'list', title: 'Aircraft details', page: 'Aircraft records', notes: '', fileIds: [],
+    items: [['Registration', 'ZS-MHV'], ['Type', 'Bellanca 8KCAB Super Decathlon'], ['Serial number', '599-80'], ['Type certificate', ''], ['Approved flight manual', ''],
+      ['Engine', ''], ['Propeller', ''], ['Empty weight / CG', ''], ['Home base', '']]
+      .map(([label, value]) => [label, value || AIRCRAFT_FILL[label] || ''])
       .map(([label, value], i) => ({ id: `ref-aircraft-details-${i}`, label, value }))
   };
 }

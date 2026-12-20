@@ -1,5 +1,5 @@
 import { kvGet, kvSet } from './db.js';
-import { pohRefs, aircraftCard, POH_VERSION } from './poh.js';
+import { pohRefs, mhvRefs, aircraftCard, AIRCRAFT_FILL, POH_VERSION } from './poh.js';
 import { applyPart91, PART91_VERSION } from './part91.js';
 import { tachDefaults, TT_DONE, forecastItems, runningDefaults, FORECAST_VERSION } from './forecast.js';
 
@@ -56,6 +56,7 @@ function defaults() {
   ];
   const ref = (title, items, notes = '') => ({ id: 'ref-' + slug(title), section: 'other', kind: 'list', page: '', title, items: items.map(([label, value], i) => ({ id: `ref-${slug(title)}-${i}`, label, value })), notes, fileIds: [] });
   const refs = [
+    ...mhvRefs(),
     ...pohRefs(),
     aircraftCard(),
     ref('Frequencies & contacts', [['Home base frequency', ''], ['AMO contact', ''], ['Insurance claims line', ''], ['Hangar contact', '']])
@@ -132,6 +133,38 @@ export async function load() {
   return state;
 }
 
+// v2: what ZS-MHV's own records say where it differs from the POH. Adds the two ZS-MHV cards, fills blank
+// aircraft details and corrects the AFM / weighing entries the document pack set, unless someone edited them.
+function applyMhvDetails() {
+  const have = new Set(state.refs.map(r => r.id));
+  state.refs = [...mhvRefs().filter(r => !have.has(r.id)), ...state.refs];
+  const ac = state.refs.find(r => r.id === 'ref-aircraft-details');
+  if (ac) {
+    const tc = ac.items.findIndex(i => i.label === 'Serial number') + 1;
+    ['Approved flight manual', 'Type certificate'].forEach(label => {
+      if (!ac.items.some(i => i.label === label)) ac.items.splice(tc || ac.items.length, 0, { id: uid(), label, value: '' });
+    });
+    ac.items.forEach(i => {
+      const old = i.label === 'Engine' && i.value === 'Lycoming AEIO-360-H1A, 180 hp';
+      if ((!i.value || old) && AIRCRAFT_FILL[i.label]) i.value = AIRCRAFT_FILL[i.label];
+    });
+    if (ac.page === 'AFM cover') ac.page = 'Aircraft records';
+  }
+  const eng = state.refs.find(r => r.id === 'poh-engine')?.items.find(i => i.label === 'Propeller (per POH)');
+  if (eng && eng.value === 'Hartzell HC-C2YR-4CF / FC7666A-2, constant speed') eng.value += ' (ZS-MHV hub matches; see ZS-MHV vs this POH)';
+  const doc = id => state.documents.find(d => d.id === id);
+  const afm = doc('doc-airplane-flight-manual-afm');
+  if (afm && (!afm.number || afm.number.startsWith('FAA approved, issued 7 Apr 1977'))) {
+    afm.number = 'Bellanca OM-601 (Sept 1979) · SACAA acceptance CAA/FOD/FM 0000000544';
+    afm.issueDate = afm.issueDate || '2012-08-22';
+    afm.notes = 'SACAA Aircraft Flight Manual Acceptance Certificate issued 22 Aug 2012 for ZS-MHV, S/N 599-80. The scanned cover is the original FAA-approved 8KCAB AFM (Lycoming AEIO-360-H1A, 180 hp). Required equipment: must stay in the aircraft.';
+  }
+  const wb = doc('doc-weight-balance-report');
+  if (wb && (wb.notes || '').startsWith('Empty mass 1388.7 lb (629.9 kg), arm 12.71 in.')) {
+    wb.notes = 'Mass & balance 29 Sep 2025 (Alton Aero, AMO 071): empty mass 1389.3 lb (630.2 kg) with full oil and unusable fuel, CG +12.77 in, moment 17 735 lb-in. Max certificated take-off mass 1800 lb (816 kg): useful load 411 lb. Earlier weight report CA 43-C-08 (14 Jul 2025): 1388.7 lb at 12.71 in.';
+  }
+}
+
 // One-time: load the POH quick reference into phones set up before it existed. Replaces the old empty
 // starter cards, keeps anything a partner typed in, and never overwrites existing POH cards.
 async function migratePoh() {
@@ -147,6 +180,7 @@ async function migratePoh() {
     ac.items.forEach(i => { if (!i.value || (i.label === 'Type' && i.value === 'American Champion 8KCAB Super Decathlon')) i.value = fill[i.label] || i.value; });
   }
   state.refs.forEach(r => { r.section ||= 'other'; r.kind ||= 'list'; });
+  if ((state.pohVersion || 0) < 2) applyMhvDetails();
   state.pohVersion = POH_VERSION;
   await save({ quiet: true });
 }
