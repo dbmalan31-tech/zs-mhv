@@ -19,7 +19,6 @@ export const home = {
     const s = state, b = C.balances(s), key = monthKey(), ms = C.monthSummary(s, key);
     const warns = C.warnings(s);
     const goals = C.goalCalcs(s).slice().sort((a, b) => a.monthsLeft - b.monthsLeft).slice(0, 3);
-    const loans = C.loansSummary(s);
     const contrib = C.contributionStatus(s);
     const unpaid = contrib.filter(c => !c.thisMonthPaid);
     const recent = s.expenses.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 5);
@@ -57,9 +56,9 @@ export const home = {
         t('#/wb', 'gauge', 'Weight & CG', 'Loading check'),
         t('#/documents', 'doc', 'Documents', nDoc ? `${nDoc} need attention` : 'All valid', nDoc),
         t('#/maintenance', 'wrench', 'Maintenance', 'Plan & limits'),
-        t('#/loan', 'bank', 'Loans', loans.list.length ? moneyShort(loans.balance) + ' left' : 'None'),
         t('#/account', 'wallet', 'Account', 'Contributions'),
-        t('#/budget', 'chart', 'Budget', 'Monthly costs')
+        t('#/budget', 'chart', 'Budget', 'Monthly costs'),
+        t('#/running', 'gauge', 'Cost / hour', 'Fuel, oil, reserves')
       ].join(''); })()}</nav>
 
     <div class="grid">
@@ -70,7 +69,7 @@ export const home = {
       </section>` : ''; })()}
       <section class="card span2">
         <header class="card-head"><h3>Coming up <span class="muted small">next 365 days</span></h3><a href="#/maintenance" class="link">Maintenance plan ${icon('chevron')}</a></header>
-        ${(() => { const ev = C.upcoming(s); return ev.length ? `<ol class="timeline">${ev.map(e => {
+        ${(() => { const ev = C.upcoming(s).filter(e => e.kind !== 'loan'); return ev.length ? `<ol class="timeline">${ev.map(e => {
           const d = new Date(e.date.length === 7 ? e.date + '-01' : e.date);
           const top = e.month ? d.toLocaleDateString('en-ZA', { month: 'short' }) : String(d.getDate()).padStart(2, '0');
           const bot = e.month ? d.getFullYear() : d.toLocaleDateString('en-ZA', { month: 'short' }) + (d.getFullYear() !== new Date().getFullYear() ? ' ' + String(d.getFullYear()).slice(2) : '');
@@ -93,13 +92,6 @@ export const home = {
         ${goals.length ? goals.map(g => `<div class="goal-mini"><div class="row"><span class="grow">${h(g.name)}</span><b>${Math.round(g.pct)}%</b></div>${progress(g.pct)}<div class="muted small">${money(g.remaining, { dec: 0 })} to go · ${fmtDuration(g.monthsLeft)} left · save ${moneyShort(g.perMonth)}/mo</div></div>`).join('') : '<p class="muted">No goals yet.</p>'}
       </section>
 
-      <section class="card">
-        <header class="card-head"><h3>${loans.list.length > 1 ? 'Loans' : h(loans.list[0]?.L.name || 'Aircraft loan')}</h3><a href="#/loan" class="link">Details ${icon('chevron')}</a></header>
-        ${!loans.list.length ? `<p class="muted">No loan set up yet.</p><a class="btn small" href="#/loan">Add a loan</a>`
-          : loans.list.length === 1 ? (() => { const { st } = loans.list[0]; return `<div class="stat-row"><div><span class="muted">Outstanding</span><b>${moneyShort(st.balance)}</b></div><div><span class="muted">Time left</span><b>${fmtDuration(st.monthsLeft)}</b></div></div>${progress(st.pctPaid, 'good')}<div class="muted small">${Math.round(st.pctPaid)}% paid off${st.payoffDate ? ' · paid off ' + fmtDate(st.payoffDate, { month: 'short', year: 'numeric' }) : ''}</div>`; })()
-          : `<div class="stat-row"><div><span class="muted">Outstanding</span><b>${moneyShort(loans.balance)}</b></div><div><span class="muted">A month</span><b>${moneyShort(loans.monthly)}</b></div></div>
-             <ul class="list compact">${loans.list.map(({ L, st }) => `<li><a href="#/loan?id=${L.id}" class="row"><span class="grow"><b>${h(L.name || 'Loan')}</b><span class="muted small">${st.balance <= 0.5 ? 'Paid off' : `${fmtDuration(st.monthsLeft)} left`}</span></span><span class="amt">${moneyShort(st.balance)}</span></a></li>`).join('')}</ul>`}
-      </section>
 
       <section class="card span2">
         <header class="card-head"><h3>Recent expenses</h3><a href="#/expenses" class="link">All ${icon('chevron')}</a></header>
