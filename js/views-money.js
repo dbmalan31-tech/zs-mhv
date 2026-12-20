@@ -35,7 +35,8 @@ export const home = {
     </section>
 
     <div class="quick">
-      <button class="quick-btn primary" data-act="scan">${icon('scan')}<span>Scan slip</span></button>
+      <button class="quick-btn primary" data-act="home-flight">${icon('plane')}<span>Log flight</span></button>
+      <button class="quick-btn" data-act="scan">${icon('scan')}<span>Scan slip</span></button>
       <button class="quick-btn" data-act="add-expense">${icon('plus')}<span>Add expense</span></button>
       <a class="quick-btn em" href="#/reference?tab=emergency">${icon('alert')}<span>Emergency</span></a>
     </div>
@@ -84,6 +85,7 @@ export const home = {
   mount(root) {
     bindExpenseRows(root);
     root.querySelector('[data-act="balance"]')?.addEventListener('click', () => balanceForm());
+    root.querySelector('[data-act="home-flight"]')?.addEventListener('click', () => flightForm());
   }
 };
 
