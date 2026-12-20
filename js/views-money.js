@@ -3,6 +3,7 @@ import { fileDel } from './db.js';
 import * as C from './calc.js';
 import { vatBoth, vatSel, bindVatHint, vatBasis, h, money, moneyShort, fmtDate, fmtMonth, fmtDuration, toast, openModal, confirmBox, formData, storeFile, viewFile, thumbHTML, icon, progress, emptyState } from './ui.js';
 import { readSlip, parseSlip } from './ocr.js';
+import { bannerSVG } from './banner.js';
 import { yearChart, projectionChart, bindCharts } from './charts.js';
 import { snagForm, backupReminderHTML, bindBackupReminder } from './views-extra.js';
 import { completeItem, uncompleteByExpense, taskForExpense, guessItem } from './maint.js';
@@ -24,6 +25,7 @@ export const home = {
     const unpaid = contrib.filter(c => !c.thisMonthPaid);
     const recent = s.expenses.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 5);
     return `
+    <section class="home-banner">${bannerSVG()}<p>8KCAB Super Decathlon · Aerobatic</p></section>
     <section class="hero">
       <div class="hero-label">Money in the account</div>
       <div class="hero-amount ${b.total < 0 ? 'neg' : ''}">${money(b.total)}</div>

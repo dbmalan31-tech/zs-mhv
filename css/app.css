@@ -155,10 +155,10 @@ p { margin: .4em 0; }
 /* ---------- home ---------- */
 .hero { background: linear-gradient(140deg, var(--navy) 0%, #24306a 100%); color: #fff; border-radius: 22px; padding: 20px 20px 26px; box-shadow: 0 10px 30px rgba(27,36,72,.28); position: relative; overflow: hidden; isolation: isolate; }
 /* cheatline: red / white / red sweep, like the fuselage stripe */
-.hero::before { content: ""; position: absolute; z-index: -1; left: -10%; right: -10%; bottom: 18px; height: 22px; transform: rotate(-6deg); transform-origin: right;
+.hero::before { display: none; content: ""; position: absolute; z-index: -1; left: -10%; right: -10%; bottom: 18px; height: 22px; transform: rotate(-6deg); transform-origin: right;
   background: linear-gradient(var(--red) 0 9px, #fff 9px 12px, var(--red) 12px 22px); opacity: .95; }
 /* star from the wheel pants */
-.hero::after { content: ""; position: absolute; z-index: -1; right: 14px; top: 12px; width: 92px; height: 92px; opacity: .9;
+.hero::after { display: none; content: ""; position: absolute; z-index: -1; right: 14px; top: 12px; width: 92px; height: 92px; opacity: .9;
   background: var(--red); clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
 .hero-label { font-size: .85rem; opacity: .8; }
 .hero-amount { font-size: 2.4rem; font-weight: 780; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 2px 0 12px; }
@@ -631,3 +631,15 @@ svg.viz .lbl { font-size: 11px; }
 .conv-out.pos .pl { font-size: .78rem; color: var(--muted); font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
 .conv-out.pos b { font-size: 1.08rem; word-break: break-word; }
 .conv-out.pos .muted.small { margin-left: 0; }
+
+/* ---------- home banner: shooting-star stripes and the aircraft from above ---------- */
+body.route-home .topbar { background: var(--navy); color: #fff; }
+body.route-home .topbar .btn { background: rgba(255,255,255,.12); color: #fff; border-color: rgba(255,255,255,.22); }
+[data-theme="dark"] body.route-home .topbar { background: #0f1530; }
+.home-banner { position: relative; margin: -4px -16px 0; height: 150px; background: linear-gradient(180deg, var(--navy) 0%, var(--navy-2) 100%); overflow: hidden; }
+[data-theme="dark"] .home-banner { background: linear-gradient(180deg, #0f1530 0%, #19214a 100%); }
+.home-banner .banner-art { position: absolute; right: 0; bottom: 0; height: 100%; width: 100%; max-width: 560px; }
+.home-banner p { position: relative; margin: 0; padding: 0 16px; color: var(--cream); font-size: .7rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+@media (min-width: 900px) { .home-banner { margin: -4px -28px 0; height: 170px; } .home-banner p { padding: 0 28px; } }
+body.route-home .topbar .icon-btn, body.route-home .topbar .sync-pill { color: rgba(255,255,255,.85); }
+body.route-home .topbar .icon-btn:hover { background: rgba(255,255,255,.12); color: #fff; }

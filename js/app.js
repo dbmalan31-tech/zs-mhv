@@ -62,6 +62,7 @@ async function render() {
   if (token !== renderToken) return;
   const scroll = renderToken > 1 && render.lastName === name ? window.scrollY : 0;
   const title = typeof view.title === 'function' ? view.title(params) : view.title;
+  document.body.classList.toggle('route-home', name === 'home');
   document.querySelector('[data-title]').textContent = name === 'home' ? `${state.settings.aircraft}` : title;
   document.querySelector('[data-actions]').innerHTML = (typeof view.action === 'function' ? view.action(params) : view.action) || '';
   document.querySelector('[data-back]').hidden = TAB_NAMES.includes(name);
