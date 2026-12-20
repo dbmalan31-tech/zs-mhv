@@ -33,7 +33,7 @@ function parseHash() {
 function shell() {
   document.getElementById('app').innerHTML = `
     <aside class="sidebar">
-      <div class="brand"><span class="brand-mark"><svg class="mono" viewBox="0 0 512 512" aria-hidden="true"><text x="248" y="318" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="900" font-size="190" fill="#1b2448" letter-spacing="-6">MHV</text><path transform="translate(418 118) scale(3.1) translate(-12 -12)" fill="#c8102e" d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/><rect x="76" y="362" width="360" height="22" fill="#c8102e"/></svg></span><div><b data-reg>${h(state.settings.aircraft)}</b><span>Super Decathlon</span></div></div>
+      <div class="brand"><span class="brand-mark"><img src="icons/icon.svg" alt="" width="40" height="40"></span><div><b data-reg>${h(state.settings.aircraft)}</b><span>Super Decathlon</span></div></div>
       <nav>${NAV.map(([r, ic, l]) => `<a href="#/${r}" data-nav="${r}">${icon(ic)}<span>${l}</span><i class="badge" data-badge="${r}"></i></a>`).join('')}</nav>
       <button class="side-foot" data-sync-pill><span class="net-dot"></span><span data-net>Online</span></button>
     </aside>

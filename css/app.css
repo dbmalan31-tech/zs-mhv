@@ -643,3 +643,4 @@ body.route-home .topbar .btn { background: rgba(255,255,255,.12); color: #fff; b
 @media (min-width: 900px) { .home-banner { margin: -4px -28px 0; height: 170px; } .home-banner p { padding: 0 28px; } }
 body.route-home .topbar .icon-btn, body.route-home .topbar .sync-pill { color: rgba(255,255,255,.85); }
 body.route-home .topbar .icon-btn:hover { background: rgba(255,255,255,.12); color: #fff; }
+.brand-mark img { width: 100%; height: 100%; display: block; }

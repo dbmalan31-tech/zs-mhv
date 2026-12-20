@@ -18,23 +18,54 @@ function ribbon(p, w0, w1, fill, n = 40) {
   });
   return `<path d="M${[...L, ...R.reverse()].map(q => q.map(v => v.toFixed(1)).join(',')).join(' L')} Z" fill="${fill}"/>`;
 }
-function plane(cx, cy, span, rot, fill, hole) {
-  const k = (span / 320).toFixed(4);
-  return `<g transform="translate(${cx} ${cy}) rotate(${rot}) scale(${k}) translate(-125 -160)"><g fill="${fill}">${['tail', 'fin', 'fus', 'wing', 'prop', 'spin'].map(k => `<path d="${TV[k]}"/>`).join('')}</g><g fill="${hole}"><path d="${TV.sky}"/><path d="${TV.slits}"/></g></g>`;
+let uid = 0;
+// a wedge ray from (ox,oy): narrow at the origin, widening outward, between two angles (degrees)
+function wedge(ox, oy, a0, a1, len, fill, start = 0) {
+  const r = d => d * Math.PI / 180, p = (ang, l) => `${(ox + l * Math.cos(r(ang))).toFixed(1)},${(oy + l * Math.sin(r(ang))).toFixed(1)}`;
+  return `<path d="M${p(a0, start)} L${p(a0, len)} L${p(a1, len)} L${p(a1, start)} Z" fill="${fill}"/>`;
+}
+// starburst: alternating rays fanning out from a cluster of stars of different sizes (like the factory wing livery)
+export function starburst(ox, oy, dir, { rays = [], width = 5, gap = 3, len = 200, stars = [], outline } = {}) {
+  const n = rays.length, total = n * width + (n - 1) * gap;
+  let a = dir - total / 2, out = '';
+  rays.forEach(c => { out += wedge(ox, oy, a, a + width, len, c, 2); a += width + gap; });
+  out += stars.map(([dx, dy, r, c]) => star(ox + dx, oy + dy, r, c).replace('/>', outline ? ` stroke="${outline}" stroke-width="${(r / 7).toFixed(1)}" stroke-linejoin="round"/>` : '/>')).join('');
+  return out;
+}
+// the aircraft from above, nose to the right, with the starburst painted on both wings and the tailplane
+function plane(cx, cy, span, rot, fill, hole, paint) {
+  const k = (span / 320).toFixed(4), id = 'mhvw' + (++uid);
+  let livery = '';
+  if (paint) {
+    const [c1, c2] = paint, rays = [c1, c2, c1, c2];
+    const st = (sx) => [[0, 0, 11, c2], [-12 * sx, -9 * sx, 7, c1], [10 * sx, -14 * sx, 6, c1], [-4 * sx, -24 * sx, 5, c2]];
+    livery = `<clipPath id="${id}"><path d="${TV.wing}"/><path d="${TV.tail}"/></clipPath><g clip-path="url(#${id})">
+      ${starburst(170, 146, -97, { rays, width: 4.2, gap: 2.6, len: 175, stars: st(1).map(([x, y, r, c]) => [x, y, r, c]), outline: fill })}
+      ${starburst(170, 174, 97, { rays, width: 4.2, gap: 2.6, len: 175, stars: st(-1), outline: fill })}
+      ${starburst(40, 150, -104, { rays: [c1, c2, c1], width: 9, gap: 6, len: 60, stars: [[0, 0, 6, c2]], outline: fill })}
+      ${starburst(40, 170, 104, { rays: [c1, c2, c1], width: 9, gap: 6, len: 60, stars: [[0, 0, 6, c2]], outline: fill })}
+    </g>`;
+  }
+  return `<g transform="translate(${cx} ${cy}) rotate(${rot}) scale(${k}) translate(-125 -160)"><g fill="${fill}">${['tail', 'fin', 'fus', 'wing', 'prop', 'spin'].map(k => `<path d="${TV[k]}"/>`).join('')}</g>${livery}<g fill="${hole}"><path d="${TV.sky}"/><path d="${TV.slits}"/></g></g>`;
 }
 // fixed sprinkle of small background stars (same every time)
 const SKY = [[214, 12, 1.4], [246, 30, 1], [292, 14, 1.6], [372, 70, 1.2], [384, 16, 1], [330, 104, 1.1], [262, 8, 1], [356, 120, 1.3], [230, 46, 1], [396, 44, 1.2]];
 
-export function bannerSVG({ cream = '#efe6d2', red = '#c8102e', hole = '#26336e' } = {}) {
-  const O = [-4, 152];
-  const fan = [
-    [[O, [90, 150], [190, 126], [250, 52]], 9, red, 9],
-    [[O, [100, 152], [214, 136], [282, 70]], 6, cream, 8],
-    [[O, [112, 154], [236, 146], [312, 88]], 9, red, 9]
-  ];
-  return `<svg class="banner-art" viewBox="0 0 400 150" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">
-    ${SKY.map(([x, y, r]) => star(x, y, r * 1.6, cream).replace('/>', ' opacity=".55"/>')).join('')}
-    ${fan.map(([p, w, c, r]) => ribbon(p, .4, w, c) + star(p[3][0], p[3][1], r, c)).join('')}
-    ${plane(352, 34, 60, -55, cream, hole)}
-  </svg>`;
+export function bannerSVG({ variant = 'burst', cream = '#efe6d2', red = '#c8102e', navy = '#1b2448', hole = '#26336e' } = {}) {
+  const sky = SKY.map(([x, y, r]) => star(x, y, r * 1.6, cream).replace('/>', ' opacity=".55"/>')).join('');
+  let art = '';
+  if (variant === 'burst') {
+    // rays fan out of one cluster of stars in the bottom-left corner; painted aircraft climbs away on the right
+    art = starburst(26, 128, -13, { rays: [red, cream, red, cream, red], width: 3.2, gap: 2.6, len: 236, stars: [[0, 0, 15, cream], [20, -14, 9, red], [-4, -26, 7, cream], [24, 10, 6, red], [8, -36, 4.5, red]], outline: navy })
+      + plane(336, 74, 110, -30, cream, hole, [red, navy]);
+  } else if (variant === 'plane') {
+    art = plane(300, 78, 150, -28, cream, hole, [red, navy]);
+  } else {
+    const O = [-4, 152];
+    const fan = [[[O, [90, 150], [190, 126], [250, 52]], 9, red], [[O, [100, 152], [214, 136], [282, 70]], 6, cream], [[O, [112, 154], [236, 146], [312, 88]], 9, red]];
+    art = fan.map(([p, w, c]) => ribbon(p, .4, w, c)).join('')
+      + [[250, 52, 9, red], [282, 70, 8, cream], [312, 88, 9, red], [262, 38, 5, cream], [298, 58, 4.5, red]].map(([x, y, r, c]) => star(x, y, r, c).replace('/>', ` stroke="${navy}" stroke-width="1.4"/>`)).join('')
+      + plane(356, 30, 74, -55, cream, hole, [red, navy]);
+  }
+  return `<svg class="banner-art" viewBox="0 0 400 150" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">${sky}${art}</svg>`;
 }
