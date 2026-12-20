@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512">
 <defs>
  <mask id="win" maskUnits="userSpaceOnUse" x="150" y="40" width="800" height="320"><rect x="150" y="40" width="800" height="320" fill="#fff"/><path fill="#000" d="M754 162 L718 121 L700 121 L700 162 Z M694 162 L694 121 L640 121 L640 162 Z M634 162 L634 121 L602 123 L580 162 Z"/></mask>
- <clipPath id="disc"><circle cx="256" cy="256" r="166"/></clipPath>
- <path id="top" d="M70 256 A186 186 0 0 1 442 256"/>
- <path id="bot" d="M44 256 A212 212 0 0 0 468 256"/>
+ <clipPath id="disc"><circle cx="256" cy="256" r="184"/></clipPath>
+ <path id="top" d="M60 256 A196 196 0 0 1 452 256"/>
+ <path id="bot" d="M27 256 A229 229 0 0 0 485 256"/>
 </defs>
 <rect width="512" height="512" fill="#efe6d2"/>
-<circle cx="256" cy="256" r="236" fill="none" stroke="#1b2448" stroke-width="14"/>
-<circle cx="256" cy="256" r="166" fill="#1b2448"/>
+<circle cx="256" cy="256" r="248" fill="none" stroke="#1b2448" stroke-width="16"/>
+<circle cx="256" cy="256" r="184" fill="#1b2448"/>
 <g font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="800" fill="#1b2448" text-anchor="middle">
- <text font-size="46" letter-spacing="8"><textPath xlink:href="#top" href="#top" startOffset="50%">ZS-MHV</textPath></text>
- <text font-size="30" letter-spacing="5"><textPath xlink:href="#bot" href="#bot" startOffset="50%">SUPER DECATHLON</textPath></text>
+ <text font-size="44" letter-spacing="9"><textPath xlink:href="#top" href="#top" startOffset="50%">ZS-MHV</textPath></text>
+ <text font-size="31" letter-spacing="5"><textPath xlink:href="#bot" href="#bot" startOffset="50%">SUPER DECATHLON</textPath></text>
 </g>
-<path transform="translate(256 116) scale(1.5) translate(-12 -12)" fill="#c8102e" d="M12 1.5l3.1 7 7.6.6-5.8 5 1.8 7.4L12 17.6 5.3 21.5l1.8-7.4-5.8-5 7.6-.6z"/>
-<g transform="translate(10.0 171.0) scale(0.6740) translate(-180 -60)" fill="#efe6d2" stroke="#efe6d2" stroke-width="9" stroke-linejoin="round"><g mask="url(#win)"><path d="M868 194 L872 200 L868 206 L858 216 L846 238 L800 252 L700 262 L640 262 L330 214 L232 207 L214 199 L224 187 L300 177 L560 122 L606 114 L718 114 L762 160 L802 167 L846 171 L858 184 Z"/></g><path d="M858 180 Q886 189 899 200 Q886 211 858 220 Z"/>
+<path transform="translate(256 112) scale(1.6) translate(-12 -12)" fill="#c8102e" d="M12 1.5l3.1 7 7.6.6-5.8 5 1.8 7.4L12 17.6 5.3 21.5l1.8-7.4-5.8-5 7.6-.6z"/>
+<g transform="translate(2.0 170.1) scale(0.6959) translate(-180 -60)" fill="#efe6d2" stroke="#efe6d2" stroke-width="9" stroke-linejoin="round"><g mask="url(#win)"><path d="M868 194 L872 200 L868 206 L858 216 L846 238 L800 252 L700 262 L640 262 L330 214 L232 207 L214 199 L224 187 L300 177 L560 122 L606 114 L718 114 L762 160 L802 167 L846 171 L858 184 Z"/></g><path d="M858 180 Q886 189 899 200 Q886 211 858 220 Z"/>
 <path d="M580 113 L588 100 Q640 91 726 95 L736 103 L730 114 Z"/>
 <path d="M332 188 L264 70 L204 70 L198 75 L198 206 L232 207 Z"/>
 <path d="M332 190 L194 183 L184 190 L194 198 L332 200 Z"/>
@@ -24,7 +24,7 @@
 <path d="M227 205 L215 222 L221 225 L234 207 Z"/>
 <circle cx="216" cy="226" r="7.5"/>
 <path d="M887 106 Q894 150 892 200 Q894 250 887 296 L880 296 Q885 250 883 200 Q885 150 880 106 Z"/></g>
-<g transform="translate(10.0 171.0) scale(0.6740) translate(-180 -60)" fill="#1b2448"><g mask="url(#win)"><path d="M868 194 L872 200 L868 206 L858 216 L846 238 L800 252 L700 262 L640 262 L330 214 L232 207 L214 199 L224 187 L300 177 L560 122 L606 114 L718 114 L762 160 L802 167 L846 171 L858 184 Z"/></g><path d="M858 180 Q886 189 899 200 Q886 211 858 220 Z"/>
+<g transform="translate(2.0 170.1) scale(0.6959) translate(-180 -60)" fill="#1b2448"><g mask="url(#win)"><path d="M868 194 L872 200 L868 206 L858 216 L846 238 L800 252 L700 262 L640 262 L330 214 L232 207 L214 199 L224 187 L300 177 L560 122 L606 114 L718 114 L762 160 L802 167 L846 171 L858 184 Z"/></g><path d="M858 180 Q886 189 899 200 Q886 211 858 220 Z"/>
 <path d="M580 113 L588 100 Q640 91 726 95 L736 103 L730 114 Z"/>
 <path d="M332 188 L264 70 L204 70 L198 75 L198 206 L232 207 Z"/>
 <path d="M332 190 L194 183 L184 190 L194 198 L332 200 Z"/>
@@ -35,7 +35,7 @@
 <path d="M227 205 L215 222 L221 225 L234 207 Z"/>
 <circle cx="216" cy="226" r="7.5"/>
 <path d="M887 106 Q894 150 892 200 Q894 250 887 296 L880 296 Q885 250 883 200 Q885 150 880 106 Z"/></g>
-<g clip-path="url(#disc)"><g transform="translate(10.0 171.0) scale(0.6740) translate(-180 -60)" fill="#efe6d2" stroke="#efe6d2" stroke-width="3" stroke-linejoin="round"><g mask="url(#win)"><path d="M868 194 L872 200 L868 206 L858 216 L846 238 L800 252 L700 262 L640 262 L330 214 L232 207 L214 199 L224 187 L300 177 L560 122 L606 114 L718 114 L762 160 L802 167 L846 171 L858 184 Z"/></g><path d="M858 180 Q886 189 899 200 Q886 211 858 220 Z"/>
+<g clip-path="url(#disc)"><g transform="translate(2.0 170.1) scale(0.6959) translate(-180 -60)" fill="#efe6d2" stroke="#efe6d2" stroke-width="3" stroke-linejoin="round"><g mask="url(#win)"><path d="M868 194 L872 200 L868 206 L858 216 L846 238 L800 252 L700 262 L640 262 L330 214 L232 207 L214 199 L224 187 L300 177 L560 122 L606 114 L718 114 L762 160 L802 167 L846 171 L858 184 Z"/></g><path d="M858 180 Q886 189 899 200 Q886 211 858 220 Z"/>
 <path d="M580 113 L588 100 Q640 91 726 95 L736 103 L730 114 Z"/>
 <path d="M332 188 L264 70 L204 70 L198 75 L198 206 L232 207 Z"/>
 <path d="M332 190 L194 183 L184 190 L194 198 L332 200 Z"/>
