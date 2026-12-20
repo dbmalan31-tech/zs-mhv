@@ -42,6 +42,11 @@ export const home = {
     </div>
 
     <div class="grid">
+      ${(() => { const fl = s.flights.slice().sort((a, b) => b.date.localeCompare(a.date) || (b._u || 0) - (a._u || 0)).slice(0, 3); return fl.length ? `<section class="card span2">
+        <header class="card-head"><h3>Recent flights</h3><a href="#/flights" class="link">All flights ${icon('chevron')}</a></header>
+        <ul class="list">${fl.map(flightRow).join('')}</ul>
+        <p class="muted small">Tap a flight to correct it or delete it.</p>
+      </section>` : ''; })()}
       <section class="card span2">
         <header class="card-head"><h3>Coming up <span class="muted small">next 365 days</span></h3><a href="#/maintenance" class="link">Maintenance plan ${icon('chevron')}</a></header>
         ${(() => { const ev = C.upcoming(s); return ev.length ? `<ol class="timeline">${ev.map(e => {
@@ -86,9 +91,13 @@ export const home = {
     bindExpenseRows(root);
     root.querySelector('[data-act="balance"]')?.addEventListener('click', () => balanceForm());
     root.querySelector('[data-act="home-flight"]')?.addEventListener('click', () => flightForm());
+    root.querySelectorAll('[data-flight]').forEach(b => b.onclick = () => flightForm(state.flights.find(f => f.id === b.dataset.flight)));
   }
 };
 
+function flightRow(f) {
+  return `<li><button class="row" data-flight="${f.id}">${icon('plane')}<span class="grow"><b>${h(partner(f.partnerId)?.name || '—')}</b><span class="muted small">${fmtDate(f.date)}${f.route ? ' · ' + h(f.route) : ''}${f.notes ? ' · ' + h(f.notes) : ''}${f.tachEnd !== '' && f.tachEnd != null ? ' · tach ' + Number(f.tachEnd).toFixed(1) : ''}</span></span><span class="amt">${Number(f.hours).toFixed(1)} h</span>${icon('edit', 'tiny')}</button></li>`;
+}
 function expenseRow(e) {
   const c = cat(e.categoryId);
   return `<li><button class="row exp-row" data-exp="${e.id}">
@@ -475,7 +484,7 @@ export const flights = {
       </section>
     </div>
     <h4 class="group-title">Flights <span>${label}${fl.who === 'all' ? ' · all pilots' : ' · ' + pName(who)}</span> <button class="link small" data-allflights>${fl.who === 'all' ? 'Only ' + pName(who) : 'Show all pilots'}</button></h4>
-    ${list.length ? `<ul class="list card flush">${list.map(f => `<li><button class="row" data-flight="${f.id}">${icon('plane')}<span class="grow"><b>${pName(f.partnerId)}</b><span class="muted small">${fmtDate(f.date)}${f.route ? ' · ' + h(f.route) : ''}${f.notes ? ' · ' + h(f.notes) : ''}</span></span><span class="amt">${Number(f.hours).toFixed(1)} h</span></button></li>`).join('')}</ul>`
+    ${list.length ? `<ul class="list card flush">${list.map(flightRow).join('')}</ul>`
       : emptyState('No flights in this period', 'Tap “Log flight” after each flight and enter the tach reading. It goes under your name and updates the aircraft total time.')}`;
   },
   mount(root, rerender) {
@@ -526,6 +535,7 @@ function flightForm(existing) {
     if (setme) pref('me', d.partnerId);
     d.hours = Number(d.hours); d.tachEnd = d.tachEnd === '' ? '' : Number(d.tachEnd);
     const rec = { ...f, ...d, loggedBy: f.loggedBy || me() || d.partnerId };
+    if (!isNew && !state.flights.some(x => x.id === f.id)) { close(); return toast('This flight was deleted on another phone', 'warn'); }
     if (isNew) state.flights.push(rec); else state.flights[state.flights.findIndex(x => x.id === f.id)] = rec;
     state.tach = state.tach.filter(r => r.flightId !== f.id);
     if (rec.tachEnd !== '') state.tach.push({ id: 'tach-' + f.id, flightId: f.id, date: rec.date, tt: rec.tachEnd, note: 'After flight · ' + (partner(rec.partnerId)?.name || '') });
@@ -537,6 +547,7 @@ function flightForm(existing) {
   root.querySelector('[data-del]')?.addEventListener('click', async () => {
     if (!(await confirmBox('Delete this flight?'))) return;
     state.flights = state.flights.filter(x => x.id !== f.id); state.tach = state.tach.filter(r => r.flightId !== f.id); await save(); close();
+    toast('Flight deleted', 'good');
   });
 }
 // The real bank balance, typed in from the banking app (no bank link).
