@@ -15,7 +15,7 @@ export const more = {
       ${item('#/goals', 'target', 'Savings & future costs', 'Medium-term savings & big expenses ahead')}
       ${item('#/maintenance', 'wrench', 'Maintenance plan', '5-year forecast, what to save each month')}
       ${item('#/running', 'gauge', 'Cost per flying hour', 'Fuel, oil, engine reserve, prices')}
-      ${item('#/loan', 'bank', 'Aircraft loan', 'Balance, interest, time left')}
+      ${item('#/loan', 'bank', 'Loans', 'Add, edit and track each loan')}
       ${item('#/files', 'folder', 'All files', 'Every slip & document uploaded')}
       ${item('#/settings', 'gear', 'Settings & backup', 'Partners, categories, contributions, backup')}
     </ul>`;

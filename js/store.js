@@ -74,7 +74,7 @@ function defaults() {
     partners, categories, budget, goals, documents: applyPart91(documents), refs, docsVersion: PART91_VERSION,
     expenses: [], deposits: [], flights: [], tach: [],
     loan: { lender: '', principal: 0, rate: 11.75, monthlyPayment: 0, startDate: t, balanceOverride: null, balanceOverrideDate: '' },
-    loanPayments: [], tombstones: {},
+    loans: [], loanPayments: [], tombstones: {},
     maintenance: forecastItems(), running: runningDefaults()
   };
   // stable ids so two freshly set-up phones don't duplicate the starter lists when they first sync
@@ -90,7 +90,7 @@ export const onChange = fn => listeners.add(fn);
 // ---- change tracking for sync ----
 // Every record in these lists carries _u (last-changed time). Deleting a record leaves a tombstone,
 // so a deletion on one phone also removes it on the others.
-export const COLLECTIONS = ['partners', 'categories', 'budget', 'goals', 'documents', 'refs', 'expenses', 'deposits', 'flights', 'loanPayments', 'maintenance', 'tach'];
+export const COLLECTIONS = ['partners', 'categories', 'budget', 'goals', 'documents', 'refs', 'expenses', 'deposits', 'flights', 'loans', 'loanPayments', 'maintenance', 'tach'];
 export const SINGLES = ['settings', 'loan', 'running'];
 const snap = new Map();
 const body = r => { const { _u, ...rest } = r; return JSON.stringify(rest); };
@@ -115,6 +115,22 @@ function stamp() {
   for (const k of [...snap.keys()]) if (!k.startsWith('$') && !seen.has(k)) { state.tombstones[k.split(':')[1]] = now; snap.delete(k); }
 }
 
+// One loan became a list of loans. The old single loan moves to the list as 'loan-1' (the same id on
+// every phone, so synced copies merge) and its payments are linked to it. Returns true if it changed.
+function migrateLoans(st) {
+  st.loans ||= [];
+  let changed = false;
+  const L = st.loan;
+  if (L && Number(L.principal) && !L.movedTo) {
+    if (!st.loans.some(x => x.id === 'loan-1')) st.loans.push({ id: 'loan-1', name: 'Aircraft loan', lender: L.lender || '', principal: L.principal, rate: L.rate, monthlyPayment: L.monthlyPayment, startDate: L.startDate, balanceOverride: L.balanceOverride ?? null, balanceOverrideDate: L.balanceOverrideDate || '' });
+    st.loan = { ...L, movedTo: 'loan-1' };
+    changed = true;
+  }
+  const first = st.loans[0]?.id;
+  if (first) for (const p of st.loanPayments) if (!p.loanId) { p.loanId = first; changed = true; }
+  return changed;
+}
+
 export async function load() {
   state = await kvGet('state');
   if (!state) { state = defaults(); await kvSet('state', state); }
@@ -127,6 +143,7 @@ export async function load() {
   state.tach ||= [];
   for (const t of state.maintenance) { t.history ||= []; t.includes ||= []; }
   snapshot();
+  if (migrateLoans(state)) await save({ quiet: true });
   await migratePoh();
   await migrateForecast();
   if ((state.docsVersion || 0) < PART91_VERSION) { applyPart91(state.documents); state.docsVersion = PART91_VERSION; await save({ quiet: true }); }
@@ -250,12 +267,14 @@ export async function save({ quiet = false } = {}) {
 export async function replaceState(s, { quiet = false } = {}) {
   state = s;
   if (!state.tombstones) state.tombstones = {};
+  state.loans ||= [];
   snapshot();
+  if (migrateLoans(state)) { await save({ quiet: true }); }
   await kvSet('state', state);
   if (!quiet) listeners.forEach(fn => fn());
 }
 export const freshDefaults = defaults;
-export const isPristine = () => !['expenses', 'deposits', 'flights', 'loanPayments'].some(c => state[c].length) && !state.loan.principal;
+export const isPristine = () => !['expenses', 'deposits', 'flights', 'loans', 'loanPayments'].some(c => (state[c] || []).length) && !state.loan?.principal;
 
 // device-only preferences (not synced)
 export const pref = (k, v) => { if (v === undefined) return localStorage.getItem('mhv-' + k); localStorage.setItem('mhv-' + k, v); };

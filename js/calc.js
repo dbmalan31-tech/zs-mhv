@@ -123,7 +123,7 @@ export const monthlyEquivalent = (b, s) => { const a = s ? eff(s, b.amount, b.va
 export function budgetSummary(s) {
   const monthlyBudget = sum(s.budget, b => monthlyEquivalent(b, s));
   const ownershipIncome = s.partners.length * (Number(s.settings.ownershipPerPartner) || 0);
-  const loanMonthly = s.settings.loanFromAccount ? Number(s.loan.monthlyPayment) || 0 : 0;
+  const loanMonthly = s.settings.loanFromAccount ? loansSummary(s).monthly : 0;
   const goalsMonthly = sum(goalCalcs(s), g => g.perMonth);
   const maintMonthly = s.maintenance?.length ? maintenancePlan(s).perMonth : 0;   // today's prices: reviewed every year, no inflation
   const surplus = ownershipIncome - monthlyBudget - loanMonthly - maintMonthly;
@@ -151,13 +151,13 @@ export const goalCalcs = s => s.goals.map(g => goalCalc(g, s));
 // ---------- Loan ----------
 // Interest compounds monthly at rate/12. Balance is rolled forward from the start (or from the
 // override balance from a bank statement) through each recorded payment to today.
-export function loanStatus(s) {
-  const L = s.loan;
+export const loanPays = (s, L) => s.loanPayments.filter(p => p.loanId === L.id);
+export function loanStatus(s, L) {
   const r = (Number(L.rate) || 0) / 100 / 12;
   let bal, from;
   if (L.balanceOverride !== null && L.balanceOverride !== '' && L.balanceOverrideDate) { bal = Number(L.balanceOverride); from = L.balanceOverrideDate; }
   else { bal = Number(L.principal) || 0; from = L.startDate || todayISO(); }
-  const pays = s.loanPayments.filter(p => p.date >= from).sort((a, b) => a.date.localeCompare(b.date));
+  const pays = loanPays(s, L).filter(p => p.date >= from).sort((a, b) => a.date.localeCompare(b.date));
   let interestPaid = 0, last = from;
   for (const p of pays) {
     const m = Math.max(0, monthsBetween(last, p.date));
@@ -171,7 +171,7 @@ export function loanStatus(s) {
   const accrued = Math.max(0, bal) * (Math.pow(1 + r, Math.max(0, monthsBetween(last, todayISO()))) - 1);
   bal = Math.max(0, bal) + accrued; // outstanding today = capital + interest accrued since the last payment
   const pmt = Number(L.monthlyPayment) || 0;
-  const totalPaid = sum(s.loanPayments, p => p.amount);
+  const totalPaid = sum(loanPays(s, L), p => p.amount);
   const proj = projectLoan(bal, r, pmt);
   const startBal = (L.balanceOverride !== null && L.balanceOverride !== '' && L.balanceOverrideDate) ? Number(L.balanceOverride) : Number(L.principal) || 0;
   return {
@@ -180,6 +180,14 @@ export function loanStatus(s) {
     pctPaid: (Number(L.principal) || 0) > 0 ? Math.min(100, Math.max(0, (1 - bal / Number(L.principal)) * 100)) : 0,
     monthlyRate: r, startBal
   };
+}
+
+// All loans together: each loan's status, plus totals for the ones still being paid.
+export function loansSummary(s) {
+  const list = (s.loans || []).map(L => ({ L, st: loanStatus(s, L) }));
+  const open = list.filter(x => x.st.balance > 0.5);
+  return { list, open, balance: sum(open, x => x.st.balance), monthly: sum(open, x => Number(x.L.monthlyPayment) || 0),
+    lastPayoff: open.map(x => x.st.payoffDate).filter(Boolean).sort().pop() || null, never: open.some(x => x.st.neverPaysOff) };
 }
 
 export function projectLoan(balance, r, pmt, extra = 0) {
@@ -450,12 +458,15 @@ export function runningCost(s) {
 export function upcoming(s, limit = 50) {
   const today = todayISO(), horizon = new Date(); horizon.setDate(horizon.getDate() + 365);
   const lim = horizon.toISOString().slice(0, 10), ev = [];
-  if (Number(s.loan.principal) && Number(s.loan.monthlyPayment)) {
-    const last = s.loanPayments.map(p => p.date).sort().pop() || s.loan.startDate || today;
+  for (const { L } of loansSummary(s).open) {
+    if (!Number(L.monthlyPayment)) continue;
+    const lp = loanPays(s, L);
+    const last = lp.map(p => p.date).sort().pop() || L.startDate || today;
     const day = Math.min(28, Number(last.slice(8, 10)) || 1), d = new Date(today);
     let next = new Date(d.getFullYear(), d.getMonth(), day);
-    if (next.toISOString().slice(0, 10) <= today || s.loanPayments.some(p => monthKey(p.date) === monthKey(today))) next = new Date(d.getFullYear(), d.getMonth() + 1, day);
-    ev.push({ date: next.toISOString().slice(0, 10), title: 'Loan repayment', sub: `R ${Math.round(s.loan.monthlyPayment).toLocaleString('en-ZA')}`, kind: 'loan', href: '#/loan' });
+    const iso = x => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+    if (iso(next) <= today || lp.some(p => monthKey(p.date) === monthKey(today))) next = new Date(d.getFullYear(), d.getMonth() + 1, day);
+    ev.push({ date: iso(next), title: `Repayment: ${L.name || 'Loan'}`, sub: `R ${Math.round(L.monthlyPayment).toLocaleString('en-ZA')}`, kind: 'loan', href: `#/loan?id=${L.id}` });
   }
   for (const d of s.documents) if (d.expiryDate && d.expiryDate <= lim) ev.push({ date: d.expiryDate, title: d.name, sub: d.expiryDate < today ? 'Expired' : 'Expires', kind: d.expiryDate < today ? 'bad' : 'doc', href: `#/documents?open=${d.id}` });
   const ins = s.budget.find(b => /insurance/i.test(b.name) && b.frequency === 'annual');

@@ -18,7 +18,7 @@ export const home = {
     const s = state, b = C.balances(s), key = monthKey(), ms = C.monthSummary(s, key);
     const warns = C.warnings(s);
     const goals = C.goalCalcs(s).slice().sort((a, b) => a.monthsLeft - b.monthsLeft).slice(0, 3);
-    const loan = C.loanStatus(s);
+    const loans = C.loansSummary(s);
     const contrib = C.contributionStatus(s);
     const unpaid = contrib.filter(c => !c.thisMonthPaid);
     const recent = s.expenses.slice().sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt || '').localeCompare(a.createdAt || '')).slice(0, 5);
@@ -78,8 +78,11 @@ export const home = {
       </section>
 
       <section class="card">
-        <header class="card-head"><h3>Aircraft loan</h3><a href="#/loan" class="link">Details ${icon('chevron')}</a></header>
-        ${s.loan.principal ? `<div class="stat-row"><div><span class="muted">Outstanding</span><b>${moneyShort(loan.balance)}</b></div><div><span class="muted">Time left</span><b>${fmtDuration(loan.monthsLeft)}</b></div></div>${progress(loan.pctPaid, 'good')}<div class="muted small">${Math.round(loan.pctPaid)}% paid off${loan.payoffDate ? ' · paid off ' + fmtDate(loan.payoffDate, { month: 'short', year: 'numeric' }) : ''}</div>` : `<p class="muted">Loan not set up yet.</p><a class="btn small" href="#/loan">Set up loan</a>`}
+        <header class="card-head"><h3>${loans.list.length > 1 ? 'Loans' : h(loans.list[0]?.L.name || 'Aircraft loan')}</h3><a href="#/loan" class="link">Details ${icon('chevron')}</a></header>
+        ${!loans.list.length ? `<p class="muted">No loan set up yet.</p><a class="btn small" href="#/loan">Add a loan</a>`
+          : loans.list.length === 1 ? (() => { const { st } = loans.list[0]; return `<div class="stat-row"><div><span class="muted">Outstanding</span><b>${moneyShort(st.balance)}</b></div><div><span class="muted">Time left</span><b>${fmtDuration(st.monthsLeft)}</b></div></div>${progress(st.pctPaid, 'good')}<div class="muted small">${Math.round(st.pctPaid)}% paid off${st.payoffDate ? ' · paid off ' + fmtDate(st.payoffDate, { month: 'short', year: 'numeric' }) : ''}</div>`; })()
+          : `<div class="stat-row"><div><span class="muted">Outstanding</span><b>${moneyShort(loans.balance)}</b></div><div><span class="muted">A month</span><b>${moneyShort(loans.monthly)}</b></div></div>
+             <ul class="list compact">${loans.list.map(({ L, st }) => `<li><a href="#/loan?id=${L.id}" class="row"><span class="grow"><b>${h(L.name || 'Loan')}</b><span class="muted small">${st.balance <= 0.5 ? 'Paid off' : `${fmtDuration(st.monthsLeft)} left`}</span></span><span class="amt">${moneyShort(st.balance)}</span></a></li>`).join('')}</ul>`}
       </section>
 
       <section class="card span2">
@@ -781,18 +784,63 @@ function goalForm(existing) {
   });
 }
 
-// ======================================================= LOAN
-let loanExtra = 0;
+// ======================================================= LOANS
+// Any number of loans. The page lists them all; ?id= shows one loan with its schedule and payments.
+let loanExtra = 0, loanExtraFor = '';
+const loanById = id => (state.loans || []).find(l => l.id === id);
 export const loan = {
-  title: 'Aircraft loan',
-  action: `<button class="btn primary" data-act="loan-pay">${icon('plus')}<span>Record payment</span></button><button class="btn" data-act="loan-setup">${icon('edit')}<span>Loan details</span></button>`,
-  render() {
-    const s = state, L = s.loan;
-    if (!L.principal) return emptyState('Set up the loan', 'Enter the amount borrowed, interest rate and monthly repayment to track what is left.', `<button class="btn primary" data-act="loan-setup">Set up loan</button>`);
-    const st = C.loanStatus(s);
-    const what = C.projectLoan(st.balance, st.monthlyRate, Number(L.monthlyPayment) || 0, loanExtra);
-    const pays = s.loanPayments.slice().sort((a, b) => b.date.localeCompare(a.date));
+  title: params => (params?.id && loanById(params.id)?.name) || 'Loans',
+  action: params => {
+    const L = params?.id && loanById(params.id);
+    return L ? `<button class="btn primary" data-act="loan-pay">${icon('plus')}<span>Record payment</span></button><button class="btn" data-act="loan-edit">${icon('edit')}<span>Edit loan</span></button>`
+      : `<button class="btn primary" data-act="loan-add">${icon('plus')}<span>Add loan</span></button>${(state.loans || []).length ? `<button class="btn" data-act="loan-pay">${icon('bank')}<span>Record payment</span></button>` : ''}`;
+  },
+  render(params = {}) {
+    const s = state, L = params.id && loanById(params.id);
+    if (L) return loanDetail(L);
+    const sum = C.loansSummary(s);
+    if (!sum.list.length) return emptyState('No loans yet', 'Add each loan with the amount borrowed, interest rate and monthly repayment to track what is left.', `<button class="btn primary" data-act="loan-add">Add loan</button>`);
     return `
+    ${sum.list.length > 1 ? `<section class="card">
+      <h3>All loans</h3>
+      <div class="stat-row"><div><span class="muted">Outstanding</span><b>${moneyShort(sum.balance)}</b></div><div><span class="muted">Repayments a month</span><b>${moneyShort(sum.monthly)}</b></div><div><span class="muted">All paid off</span><b>${sum.never ? '—' : sum.lastPayoff ? fmtDate(sum.lastPayoff, { month: 'short', year: 'numeric' }) : 'Done'}</b></div></div>
+    </section>` : ''}
+    <div class="grid">${sum.list.map(({ L, st }) => `
+      <section class="card loan-card">
+        <header class="card-head"><h3>${h(L.name || 'Loan')}${L.lender ? ` <span class="muted small">${h(L.lender)}</span>` : ''}</h3><button class="icon-btn" data-loan-edit="${L.id}" aria-label="Edit ${h(L.name || 'loan')}">${icon('edit')}</button></header>
+        <a href="#/loan?id=${L.id}" class="loan-open">
+          <div class="big-num">${money(st.balance)}</div>
+          ${progress(st.pctPaid, 'good')}
+          <p class="muted small">${Math.round(st.pctPaid)}% of ${money(L.principal, { dec: 0 })} paid off · ${Number(L.rate).toFixed(2)}% · ${money(L.monthlyPayment, { dec: 0 })} a month</p>
+          <p class="small"><b>${st.balance <= 0.5 ? 'Paid off' : st.neverPaysOff ? 'Repayment does not cover the interest' : `${fmtDuration(st.monthsLeft)} left · paid off ${fmtDate(st.payoffDate, { month: 'short', year: 'numeric' })}`}</b> <span class="link">Details ${icon('chevron')}</span></p>
+        </a>
+      </section>`).join('')}
+    </div>`;
+  },
+  mount(root, rerender, params = {}) {
+    const L = params.id && loanById(params.id);
+    if (params.id && !L) { location.hash = '#/loan'; return; }
+    document.querySelectorAll('[data-act="loan-add"]').forEach(b => b.onclick = () => loanSetup());
+    document.querySelectorAll('[data-act="loan-edit"]').forEach(b => b.onclick = () => loanSetup(L));
+    document.querySelectorAll('[data-act="loan-pay"]').forEach(b => b.onclick = () => loanPayForm(null, L?.id));
+    root.querySelectorAll('[data-loan-edit]').forEach(b => b.onclick = () => loanSetup(loanById(b.dataset.loanEdit)));
+    root.querySelectorAll('[data-lp]').forEach(b => b.onclick = () => loanPayForm(state.loanPayments.find(p => p.id === b.dataset.lp)));
+    const r = root.querySelector('[data-extra]');
+    if (r && L) r.oninput = () => {
+      loanExtra = Number(r.value); loanExtraFor = L.id;
+      const st = C.loanStatus(state, L);
+      root.querySelector('[data-extra-out]').textContent = money(loanExtra, { dec: 0 });
+      root.querySelector('[data-whatif]').innerHTML = whatIfHTML(st, C.projectLoan(st.balance, st.monthlyRate, Number(L.monthlyPayment) || 0, loanExtra));
+    };
+  }
+};
+function loanDetail(L) {
+  const s = state, st = C.loanStatus(s, L);
+  if (loanExtraFor !== L.id) { loanExtra = 0; loanExtraFor = L.id; }
+  const what = C.projectLoan(st.balance, st.monthlyRate, Number(L.monthlyPayment) || 0, loanExtra);
+  const pays = C.loanPays(s, L).sort((a, b) => b.date.localeCompare(a.date));
+  return `
+    <p><a href="#/loan" class="link">${icon('back')} All loans</a></p>
     <div class="grid">
       <section class="card">
         <h3>Outstanding balance</h3>
@@ -802,6 +850,7 @@ export const loan = {
         <dl class="kv">
           <dt>Interest rate</dt><dd>${Number(L.rate).toFixed(2)}% p.a.</dd>
           <dt>Monthly repayment</dt><dd>${money(L.monthlyPayment)}</dd>
+          <dt>Started</dt><dd>${L.startDate ? fmtDate(L.startDate) : '—'}</dd>
           <dt>Time left</dt><dd><b>${st.neverPaysOff ? 'Repayment does not cover interest' : fmtDuration(st.monthsLeft)}</b></dd>
           <dt>Paid off by</dt><dd>${st.payoffDate ? fmtDate(st.payoffDate, { month: 'long', year: 'numeric' }) : '—'}</dd>
           <dt>Interest still to pay</dt><dd>${isFinite(st.totalInterestLeft) ? money(st.totalInterestLeft, { dec: 0 }) : '—'}</dd>
@@ -823,44 +872,33 @@ export const loan = {
       </tbody></table></div></details>
     <h4 class="group-title">Payments made <span>${pays.length}</span></h4>
     ${pays.length ? `<ul class="list card flush">${pays.map(p => `<li><button class="row" data-lp="${p.id}">${icon('bank')}<span class="grow"><b>${fmtDate(p.date)}</b><span class="muted small">${h(p.note || 'Repayment')}</span></span><span class="amt">${money(p.amount)}</span></button></li>`).join('')}</ul>` : `<p class="muted">No payments recorded yet.</p>`}`;
-  },
-  mount(root) {
-    document.querySelectorAll('[data-act="loan-setup"]').forEach(b => b.onclick = loanSetup);
-    document.querySelector('[data-act="loan-pay"]')?.addEventListener('click', () => loanPayForm());
-    root.querySelectorAll('[data-lp]').forEach(b => b.onclick = () => loanPayForm(state.loanPayments.find(p => p.id === b.dataset.lp)));
-    const r = root.querySelector('[data-extra]');
-    if (r) r.oninput = () => {
-      loanExtra = Number(r.value);
-      const st = C.loanStatus(state);
-      root.querySelector('[data-extra-out]').textContent = money(loanExtra, { dec: 0 });
-      root.querySelector('[data-whatif]').innerHTML = whatIfHTML(st, C.projectLoan(st.balance, st.monthlyRate, Number(state.loan.monthlyPayment) || 0, loanExtra));
-    };
-  }
-};
+}
 function whatIfHTML(st, w) {
   if (w.never) return `<dt>Result</dt><dd class="neg">Repayment does not cover the interest</dd>`;
   return `<dt>Paid off in</dt><dd><b>${fmtDuration(w.months)}</b></dd><dt>Paid off by</dt><dd>${fmtDate(w.payoffDate, { month: 'long', year: 'numeric' })}</dd>
     <dt>Interest to pay</dt><dd>${money(w.interest, { dec: 0 })}</dd>
     ${loanExtra && isFinite(st.totalInterestLeft) ? `<dt>Interest saved</dt><dd class="pos">${money(st.totalInterestLeft - w.interest, { dec: 0 })}</dd><dt>Time saved</dt><dd class="pos">${fmtDuration(st.monthsLeft - w.months)}</dd>` : ''}`;
 }
-function loanSetup() {
-  const L = state.loan;
-  const { root, close } = openModal('Loan details', `
+function loanSetup(existing) {
+  const isNew = !existing;
+  const L = existing || { id: uid(), name: (state.loans || []).length ? '' : 'Aircraft loan', lender: '', principal: '', rate: 11.75, monthlyPayment: '', startDate: todayISO(), balanceOverride: null, balanceOverrideDate: '' };
+  const nPays = isNew ? 0 : C.loanPays(state, L).length;
+  const { root, close } = openModal(isNew ? 'Add loan' : 'Edit loan', `
     <form class="form">
-      <label>Lender<input name="lender" value="${h(L.lender)}" placeholder="e.g. bank name"></label>
+      <div class="two"><label>Name<input name="name" value="${h(L.name)}" placeholder="e.g. Aircraft loan, Engine loan" required></label><label>Lender<input name="lender" value="${h(L.lender)}" placeholder="e.g. bank name"></label></div>
       <div class="two"><label>Amount borrowed<input type="number" step="0.01" inputmode="decimal" name="principal" value="${h(L.principal || '')}" required></label><label>Loan start date<input type="date" name="startDate" value="${h(L.startDate)}" required></label></div>
       <div class="two"><label>Interest rate (% per year)<input type="number" step="0.01" inputmode="decimal" name="rate" value="${h(L.rate)}" required></label><label>Monthly repayment<input type="number" step="0.01" inputmode="decimal" name="monthlyPayment" value="${h(L.monthlyPayment || '')}" required></label></div>
       <fieldset><legend>Optional: balance from a bank statement</legend>
       <p class="muted small">If the bank's figure differs from the app's, enter the statement balance and date here. The app will calculate from that point on.</p>
       <div class="two"><label>Statement balance<input type="number" step="0.01" inputmode="decimal" name="balanceOverride" value="${h(L.balanceOverride ?? '')}"></label><label>Statement date<input type="date" name="balanceOverrideDate" value="${h(L.balanceOverrideDate)}"></label></div></fieldset>
       <div class="calc-preview" data-preview></div>
-      <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
+      <div class="form-actions">${isNew ? '' : `<button type="button" class="btn danger ghost" data-del>${icon('trash')}<span>Delete</span></button>`}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
     </form>`);
   const form = root.querySelector('form');
   const upd = () => {
     const v = formData(form);
     const r = (Number(v.rate) || 0) / 1200, P = Number(v.principal) || 0;
-    if (!P || !v.monthlyPayment) return;
+    if (!P || !v.monthlyPayment) { root.querySelector('[data-preview]').innerHTML = ''; return; }
     const p = C.projectLoan(P, r, Number(v.monthlyPayment));
     root.querySelector('[data-preview]').innerHTML = p.never ? `${icon('alert')}<div>This repayment doesn't cover the monthly interest of ${money(P * r)}.</div>` : `${icon('clock')}<div>From the start, this loan runs about <b>${fmtDuration(p.months)}</b> with <b>${money(p.interest, { dec: 0 })}</b> total interest.</div>`;
   };
@@ -868,21 +906,35 @@ function loanSetup() {
   form.onsubmit = async ev => {
     ev.preventDefault();
     const v = formData(form);
-    Object.assign(state.loan, v, { balanceOverride: v.balanceOverride === '' ? null : v.balanceOverride });
-    await save(); close(); toast('Loan saved', 'good');
+    const rec = { ...L, ...v, balanceOverride: v.balanceOverride === '' ? null : v.balanceOverride };
+    state.loans ||= [];
+    const i = state.loans.findIndex(x => x.id === L.id);
+    if (i < 0) state.loans.push(rec); else state.loans[i] = rec;
+    await save(); close(); toast(isNew ? 'Loan added' : 'Loan saved', 'good');
   };
+  root.querySelector('[data-del]')?.addEventListener('click', async () => {
+    if (!(await confirmBox(`Delete “${L.name || 'this loan'}”${nPays ? ` and its ${nPays} recorded payment${nPays > 1 ? 's' : ''}` : ''}? ${nPays && state.settings.loanFromAccount ? 'The account balance will no longer count those payments.' : ''}`))) return;
+    state.loans = state.loans.filter(x => x.id !== L.id);
+    state.loanPayments = state.loanPayments.filter(p => p.loanId !== L.id);
+    await save(); close(); toast('Loan deleted', 'good');
+    if (location.hash.includes(L.id)) location.hash = '#/loan';
+  });
 }
-function loanPayForm(existing) {
-  const isNew = !existing;
-  const p = existing || { id: uid(), date: todayISO(), amount: state.loan.monthlyPayment, note: '' };
+function loanPayForm(existing, loanId) {
+  const isNew = !existing, loans = state.loans || [];
+  if (isNew && !loans.length) return toast('Add a loan first', 'warn');
+  const lid = existing?.loanId || loanId || loans[0].id;
+  const p = existing || { id: uid(), loanId: lid, date: todayISO(), amount: loanById(lid)?.monthlyPayment || '', note: '' };
   const { root, close } = openModal(isNew ? 'Record loan payment' : 'Edit loan payment', `
     <form class="form">
+      ${loans.length > 1 ? `<label>Loan<select name="loanId">${loans.map(l => `<option value="${l.id}" ${l.id === p.loanId ? 'selected' : ''}>${h(l.name || 'Loan')}</option>`).join('')}</select></label>` : ''}
       <div class="two"><label>Date<input type="date" name="date" value="${h(p.date)}" required></label><label>Amount<input type="number" step="0.01" inputmode="decimal" name="amount" value="${h(p.amount)}" required></label></div>
       <label>Note<input name="note" value="${h(p.note)}" placeholder="e.g. Monthly debit order, extra payment"></label>
       ${state.settings.loanFromAccount ? '<p class="muted small">This comes out of the ownership fund balance. You can change this in Settings.</p>' : ''}
       <div class="form-actions">${isNew ? '' : `<button type="button" class="btn danger ghost" data-del>${icon('trash')}<span>Delete</span></button>`}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
     </form>`);
   const form = root.querySelector('form');
+  form.loanId?.addEventListener('change', () => { if (isNew) form.amount.value = loanById(form.loanId.value)?.monthlyPayment || ''; });
   form.onsubmit = async ev => {
     ev.preventDefault();
     const rec = { ...p, ...formData(form) };

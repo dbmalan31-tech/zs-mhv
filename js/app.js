@@ -15,7 +15,7 @@ const routes = {
 // Sidebar (desktop) and tab bar (phone)
 const NAV = [
   ['home', 'home', 'Overview'], ['expenses', 'receipt', 'Expenses'], ['account', 'wallet', 'Account'], ['flights', 'plane', 'Flying hours'],
-  ['budget', 'chart', 'Budget'], ['goals', 'target', 'Savings & future'], ['maintenance', 'wrench', 'Maintenance plan'], ['running', 'gauge', 'Cost per hour'], ['loan', 'bank', 'Loan'],
+  ['budget', 'chart', 'Budget'], ['goals', 'target', 'Savings & future'], ['maintenance', 'wrench', 'Maintenance plan'], ['running', 'gauge', 'Cost per hour'], ['loan', 'bank', 'Loans'],
   ['documents', 'doc', 'Documents'], ['files', 'folder', 'All files'], ['reference', 'book', 'Quick reference'], ['settings', 'gear', 'Settings']
 ];
 const TABS = [['home', 'home', 'Home'], ['expenses', 'receipt', 'Expenses'], ['documents', 'doc', 'Docs'], ['reference', 'book', 'Quick ref'], ['more', 'more', 'More']];
@@ -54,8 +54,9 @@ async function render() {
   const html = await view.render(params);
   if (token !== renderToken) return;
   const scroll = renderToken > 1 && render.lastName === name ? window.scrollY : 0;
-  document.querySelector('[data-title]').textContent = name === 'home' ? `${state.settings.aircraft}` : view.title;
-  document.querySelector('[data-actions]').innerHTML = view.action || '';
+  const title = typeof view.title === 'function' ? view.title(params) : view.title;
+  document.querySelector('[data-title]').textContent = name === 'home' ? `${state.settings.aircraft}` : title;
+  document.querySelector('[data-actions]').innerHTML = (typeof view.action === 'function' ? view.action(params) : view.action) || '';
   document.querySelector('[data-back]').hidden = !(MORE_CHILDREN.includes(name) && name !== 'more');
   const root = document.getElementById('view');
   root.className = 'view view-' + name;
@@ -63,7 +64,7 @@ async function render() {
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === name));
   document.querySelectorAll('[data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === name || (a.dataset.tab === 'more' && MORE_CHILDREN.includes(name))));
   document.querySelector('[data-reg]').textContent = state.settings.aircraft;
-  document.title = `${view.title} · ${state.settings.aircraft}`;
+  document.title = `${title} · ${state.settings.aircraft}`;
   view.mount(root, render, params);
   updateBadges();
   if (render.lastName !== name) { window.scrollTo(0, 0); } else window.scrollTo(0, scroll);
