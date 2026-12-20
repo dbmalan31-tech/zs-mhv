@@ -3,6 +3,7 @@ import { fileDel } from './db.js';
 import * as C from './calc.js';
 import { vatBoth, vatSel, bindVatHint, vatBasis, h, money, moneyShort, fmtDate, fmtMonth, fmtDuration, toast, openModal, confirmBox, formData, storeFile, viewFile, thumbHTML, icon, progress, emptyState } from './ui.js';
 import { readSlip, parseSlip } from './ocr.js';
+import { yearChart, projectionChart, bindCharts } from './charts.js';
 import { snagForm, backupReminderHTML, bindBackupReminder } from './views-extra.js';
 import { completeItem, uncompleteByExpense, taskForExpense, guessItem } from './maint.js';
 import { mntForm } from './views-ops.js';
@@ -659,6 +660,55 @@ function tachForm() {
 }
 
 // ======================================================= BUDGET
+// Plan vs actual, the 5-year ownership fund forecast and the engine reserve (Budget page).
+function planSection(s) {
+  const pa = C.planVsActual(s), fp = C.fundProjection(s), er = C.engineReserve(s);
+  const basis = vatBasis(), cur = pa.years[pa.years.length - 1];
+  const yl = r => r.cur ? `${r.year} to date` : String(r.year);
+  const rows = pa.years.map(r => ({ label: r.cur ? `${r.year}*` : String(r.year), plan: r.planTotal, actual: r.actual, tip: `<b>${yl(r)}${r.span < 11.9 && !r.cur ? ` (${Math.round(r.span)} months recorded)` : ''}</b><dl><dt>Plan</dt><dd>${moneyShort(r.planTotal)}</dd><dt>Spent</dt><dd>${moneyShort(r.actual)}</dd><dt>${r.actual > r.planTotal ? 'Over' : 'Under'}</dt><dd>${moneyShort(Math.abs(r.actual - r.planTotal))}</dd><dt>Hours flown</dt><dd>${r.hours.toFixed(1)} h</dd></dl>` }));
+  const diff = cur.actual - cur.planTotal;
+  const dl = (p, a) => `<span class="small ${a - p > 0.5 ? 'neg' : 'pos'}">${a - p > 0.5 ? `${moneyShort(a - p)} over` : `${moneyShort(p - a)} under`}</span>`;
+  const line = (label, p, a) => `<tr><td>${label}</td><td>${moneyShort(p)}</td><td>${moneyShort(a)}<br>${dl(p, a)}</td></tr>`;
+  const pts = fp.points.map(p => ({ ...p, tip: `<b>${fmtMonth(p.key)}</b><dl><dt>Ownership fund</dt><dd>${moneyShort(p.bal)}</dd>${p.maint ? `<dt>Maintenance due</dt><dd>${moneyShort(p.maint)}</dd>` : ''}</dl>` }));
+  const nextBig = fp.points.filter(p => p.maint > 0).sort((a, b) => b.maint - a.maint)[0];
+  return `
+    <section class="card">
+      <header class="card-head"><h3>Plan vs actual <span class="muted small">by year · ${basis}</span></h3></header>
+      ${pa.hasData ? `<div class="stat-row">
+        <div><span class="muted">${cur.year} plan to date</span><b>${moneyShort(cur.planTotal)}</b></div>
+        <div><span class="muted">Spent to date</span><b>${moneyShort(cur.actual)}</b></div>
+        <div><span class="muted">${diff > 0 ? 'Over plan' : 'Under plan'}</span><b class="${diff > 0 ? 'neg' : 'pos'}">${moneyShort(Math.abs(diff))}</b><span class="muted small">${cur.planTotal ? Math.round(Math.abs(diff) / cur.planTotal * 100) + '%' : ''}</span></div>
+      </div>
+      ${yearChart(rows)}
+      <div class="table-wrap"><table class="table pva"><thead><tr><th>${cur.year} to date</th><th>Plan</th><th>Spent</th></tr></thead><tbody>
+        ${line('Fixed costs', cur.plan.fixed, cur.act.fixed)}
+        ${line('Maintenance', cur.plan.maint, cur.act.maint)}
+        ${line(`Fuel & oil <span class="muted small">${cur.hours.toFixed(1)} h</span>`, cur.plan.fly, cur.act.fly)}
+        <tr class="tot"><td>Total</td><td>${moneyShort(cur.planTotal)}</td><td>${moneyShort(cur.actual)}<br>${dl(cur.planTotal, cur.actual)}</td></tr>
+      </tbody></table></div>
+      <p class="muted small">* ${cur.year} is compared to date: the plan for the months gone so far. A full year's plan is about ${moneyShort(cur.fullYearPlan)} at ${s.running.hoursPerYear} h. The plan is the fixed budget (${moneyShort(pa.fixedM * 12)} a year), the maintenance plan's yearly average (${moneyShort(pa.maintM * 12)}) and fuel and oil for the hours actually flown (${moneyShort(pa.flyPerHour)}/h). Tap a year for details.</p>
+      ${pa.years.length > 1 ? `<details><summary class="link small">All years as a table</summary><div class="table-wrap"><table class="table"><thead><tr><th>Year</th><th>Plan</th><th>Spent</th><th>Hours</th></tr></thead><tbody>${pa.years.slice().reverse().map(r => `<tr><td>${yl(r)}</td><td>${moneyShort(r.planTotal)}</td><td>${moneyShort(r.actual)}</td><td>${r.hours.toFixed(1)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}`
+      : `<p class="muted">No expenses or flights recorded yet. This fills in as slips are loaded and flights logged.</p>`}
+    </section>
+    <section class="card">
+      <header class="card-head"><h3>Ownership fund, next 5 years</h3><a class="link" href="#/maintenance">Plan ${icon('chevron')}</a></header>
+      ${fp.firstNeg ? `<div class="notice bad">${icon('alert')}<div>The fund runs out in <b>${fmtMonth(fp.firstNeg)}</b> and drops to <b>${money(fp.low.bal, { dec: 0 })}</b> in ${fmtMonth(fp.low.key)}. About <b>${moneyShort(Math.ceil(fp.perPartner / 50) * 50)} more per partner per month</b> from now keeps it above zero, or move some maintenance later.</div></div>`
+        : `<div class="notice ok">${icon('check')}<div>Contributions keep up. The lowest point is <b>${moneyShort(fp.low.bal)}</b> in ${fmtMonth(fp.low.key)}${nextBig ? `. The biggest single month is ${h(fmtMonth(nextBig.key))} (${moneyShort(nextBig.maint)} of maintenance)` : ''}.</div></div>`}
+      ${projectionChart(pts, fp.low)}
+      <p class="muted small">Starts at today's ownership fund (${moneyShort(fp.start)}). Each month adds ${moneyShort(fp.monthlyIn)} in partner contributions and takes off ${moneyShort(fp.monthlyFixed)} fixed costs${fp.loan ? ` and ${moneyShort(fp.loan)} loan repayments` : ''}, plus each item in the maintenance plan in the month it falls due (today's prices). Tap the line for any month.</p>
+    </section>
+    ${er && er.perHour ? `<section class="card">
+      <header class="card-head"><h3>Engine overhaul reserve</h3><a class="link" href="#/running">Cost per hour ${icon('chevron')}</a></header>
+      <div class="stat-row">
+        <div><span class="muted">Used since overhaul</span><b>${moneyShort(er.shouldHave)}</b><span class="muted small">${er.smoh.toFixed(0)} h × ${moneyShort(er.perHour)}/h</span></div>
+        <div><span class="muted">Flying fund now</span><b class="${er.flyingFund < er.shouldHave ? 'neg' : 'pos'}">${moneyShort(er.flyingFund)}</b></div>
+        <div><span class="muted">Overhaul</span><b>${moneyShort(er.cost)}</b><span class="muted small">at ${er.tbo} h${er.dueDate ? ' · ~' + new Date(er.dueDate).getFullYear() : ''}</span></div>
+      </div>
+      ${progress(er.cost ? Math.min(100, er.smoh / er.tbo * 100) : 0, 'warn')}
+      <p class="muted small">The engine has used ${Math.round(er.smoh / er.tbo * 100)}% of its ${er.tbo} h life. The hourly rate puts ${moneyShort(er.perHour)} aside for every hour flown. ${er.flyingFund < er.shouldHave ? `The flying fund holds ${moneyShort(er.shouldHave - er.flyingFund)} less than the engine has used so far, partly hours flown before the reserve was charged.` : 'The flying fund covers what the engine has used so far.'}</p>
+    </section>` : ''}`;
+}
+
 export const budget = {
   title: 'Monthly budget',
   action: `<button class="btn primary" data-act="add-budget">${icon('plus')}<span>Add cost</span></button>`,
@@ -681,6 +731,7 @@ export const budget = {
       </dl>
       ${bs.afterGoals < 0 ? `<div class="notice warn">${icon('alert')}<div>The goals need <b>${money(-bs.afterGoals)}</b> more per month than is available. That works out to about <b>${money(-bs.afterGoals / Math.max(1, s.partners.length))}</b> extra per partner, or you could move some target dates later.</div></div>` : ''}
     </section>
+    ${planSection(s)}
     <h4 class="group-title">Budgeted costs <span>tap to edit</span></h4>
     ${s.budget.length ? `<ul class="list card flush">${s.budget.map(b => {
       const c = cat(b.categoryId), actual = spend[b.categoryId] || 0, budgYTD = C.monthlyEquivalent(b, s) * monthsElapsed;
@@ -688,6 +739,7 @@ export const budget = {
     }).join('')}</ul>` : emptyState('No budgeted costs', 'Add fixed costs such as insurance, hangarage and the annual inspection.')}`;
   },
   mount(root) {
+    bindCharts(root);
     document.querySelector('[data-act="add-budget"]')?.addEventListener('click', () => budgetForm());
     root.querySelectorAll('[data-budget]').forEach(b => b.onclick = () => budgetForm(state.budget.find(x => x.id === b.dataset.budget)));
   }

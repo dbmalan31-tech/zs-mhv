@@ -272,6 +272,75 @@ export function warnings(s) {
   return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1) || a.sort - b.sort);
 }
 
+// ---------- Plan vs actual (by calendar year) ----------
+// Plan for a year = fixed budget × 12 + the maintenance plan's yearly average (ownership fund), plus
+// fuel and oil for the hours actually flown (flying fund). The current year is compared to date: the
+// plan for the months gone so far. Spent = expenses dated in the year, on the VAT basis in use.
+// Spending is grouped as fixed costs (categories in the budget), fuel & oil (flying fund) and
+// maintenance & other (everything else from the ownership fund).
+export function planVsActual(s) {
+  const bs = budgetSummary(s), rc = runningCost(s), mp = maintenancePlan(s);
+  const fixedM = bs.monthlyBudget, maintM = mp.avgYear / 12, flyPerHour = rc.fuel + rc.oil;
+  const budgetCats = new Set(s.budget.map(b => b.categoryId).filter(Boolean));
+  const today = todayISO(), thisYear = Number(today.slice(0, 4));
+  const first = [...s.expenses.map(e => e.date), ...s.flights.map(f => f.date)].sort()[0];
+  const y0 = first ? Math.max(thisYear - 5, Number(first.slice(0, 4))) : thisYear;
+  const years = [];
+  for (let y = y0; y <= thisYear; y++) {
+    const cur = y === thisYear;
+    // months of the year that count: a whole year, or up to today (with the current month as a fraction)
+    const d = new Date(), months = cur ? d.getMonth() + d.getDate() / new Date(y, d.getMonth() + 1, 0).getDate() : 12;
+    // the first year only counts from when records began
+    const startM = first && y === Number(first.slice(0, 4)) ? Number(first.slice(5, 7)) - 1 : 0;
+    const span = Math.max(0, months - startM);
+    const exp = s.expenses.filter(e => e.date.slice(0, 4) === String(y) && e.date <= today);
+    const fund = e => categoryFund(s, e.categoryId);
+    const act = {
+      fixed: sum(exp.filter(e => fund(e) !== 'flying' && budgetCats.has(e.categoryId)), e => expenseEff(s, e)),
+      fly: sum(exp.filter(e => fund(e) === 'flying'), e => expenseEff(s, e)),
+      maint: sum(exp.filter(e => fund(e) !== 'flying' && !budgetCats.has(e.categoryId)), e => expenseEff(s, e))
+    };
+    const hours = sum(s.flights.filter(f => f.date.slice(0, 4) === String(y) && f.date <= today), f => f.hours);
+    const plan = { fixed: fixedM * span, maint: maintM * span, fly: hours * flyPerHour };
+    const P = plan.fixed + plan.maint + plan.fly, A = act.fixed + act.fly + act.maint;
+    years.push({ year: y, cur, span, hours, plan, act, planTotal: P, actual: A, fullYearPlan: (fixedM + maintM) * 12 + flyPerHour * (Number(s.running.hoursPerYear) || 0) });
+  }
+  return { years, fixedM, maintM, flyPerHour, hasData: !!first };
+}
+
+// Ownership fund, month by month for the next 5 years: today's balance, plus partner ownership
+// contributions, less fixed costs, each maintenance item in the month it falls due, and loan repayments
+// if they come out of this account. Shows whether contributions keep up.
+export function fundProjection(s) {
+  const now = mIdx(monthKey()), bs = budgetSummary(s), start = balances(s).ownership;
+  const due = {};
+  for (const o of maintenancePlan(s).items) { const k = Math.max(now, mIdx(o.due)); due[k] = (due[k] || 0) + o.costDue; }
+  const loan = s.settings.loanFromAccount ? loansSummary(s).monthly : 0;
+  let bal = start, low = { bal: start, key: monthKey() }, firstNeg = null;
+  const points = [{ key: monthKey(), bal: start, out: 0 }];
+  for (let i = 1; i <= PLAN_MONTHS; i++) {
+    const idx = now + i, out = bs.monthlyBudget + loan + (due[idx] || 0);
+    bal += bs.ownershipIncome - out;
+    const key = keyFromIdx(idx);
+    points.push({ key, bal, out, maint: due[idx] || 0 });
+    if (bal < low.bal) low = { bal, key };
+    if (bal < 0 && !firstNeg) firstNeg = key;
+  }
+  // extra per partner per month that keeps the lowest point at zero
+  const shortfall = low.bal < 0 ? -low.bal : 0, lowIdx = mIdx(low.key) - now;
+  const perPartner = shortfall && lowIdx > 0 ? shortfall / lowIdx / Math.max(1, s.partners.length) : 0;
+  return { points, start, low, firstNeg, end: bal, perPartner, monthlyIn: bs.ownershipIncome, monthlyFixed: bs.monthlyBudget, loan };
+}
+
+// The engine overhaul is paid from an hourly reserve: what should be set aside by now (hours since
+// overhaul × reserve per hour) against what the flying fund actually holds.
+export function engineReserve(s) {
+  const r = (s.running.reserves || []).find(x => x.id === 'res-engine'), eng = engineStatus(s);
+  if (!r) return null;
+  const perHour = (Number(r.intervalHours) || 0) > 0 ? eff(s, r.cost, r.vatMode) / Number(r.intervalHours) : 0;
+  return { perHour, cost: eff(s, r.cost, r.vatMode), smoh: eng.smoh, tbo: eng.tbo, shouldHave: perHour * eng.smoh, flyingFund: balances(s).flying, dueDate: eng.dueDate };
+}
+
 // ---------- Snag list (defects, over-g, hard landings) ----------
 export const SNAG_TYPES = [['defect', 'Defect'], ['overg', 'Over-g'], ['hard', 'Hard landing'], ['overspeed', 'Overspeed'], ['overtemp', 'Engine over-limit'], ['other', 'Other']];
 export const SNAG_SEV = [['ground', 'Do not fly until fixed'], ['soon', 'Fix soon (can fly)'], ['note', 'Note for next service']];
