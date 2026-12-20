@@ -1,0 +1,240 @@
+import { state, save, uid } from './store.js';
+import { fileAll, fileDel, fileGet } from './db.js';
+import * as C from './calc.js';
+import { h, fmtDate, toast, openModal, confirmBox, formData, storeFile, viewFile, thumbHTML, icon, emptyState, fileIcon, fileSize } from './ui.js';
+
+// ---------- shared attachment widget ----------
+// Renders thumbnails + add buttons for an object with fileIds; new files are deleted again if the form is cancelled.
+function attachWidget(root, obj, kind, refType) {
+  const added = [], removed = [];
+  const box = root.querySelector('[data-attach]');
+  const render = async () => {
+    const thumbs = await Promise.all(obj.fileIds.map(async id => {
+      const f = await fileGet(id);
+      return `<div class="file-chip"><button type="button" class="thumb-btn" data-view="${id}">${await thumbHTML(id)}</button><span class="grow small">${h(f?.name || 'file')}</span><button type="button" class="icon-btn" data-rm="${id}" aria-label="Remove">${icon('x')}</button></div>`;
+    }));
+    box.innerHTML = thumbs.join('') || '<p class="muted small">No files attached.</p>';
+    box.querySelectorAll('[data-view]').forEach(b => b.onclick = () => viewFile(b.dataset.view));
+    box.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+      if (!(await confirmBox('Remove this file?', 'Remove'))) return;
+      obj.fileIds = obj.fileIds.filter(x => x !== b.dataset.rm);
+      if (added.includes(b.dataset.rm)) await fileDel(b.dataset.rm); else removed.push(b.dataset.rm);
+      render();
+    });
+  };
+  root.querySelectorAll('[data-add-file]').forEach(inp => inp.onchange = async ev => {
+    for (const f of ev.target.files) { const rec = await storeFile(f, kind, { type: refType, id: obj.id }); added.push(rec.id); obj.fileIds.push(rec.id); }
+    ev.target.value = '';
+    render();
+  });
+  render();
+  return {
+    commit: async () => { for (const id of removed) await fileDel(id); },
+    rollback: async () => { for (const id of added) await fileDel(id); }
+  };
+}
+const attachButtons = () => `<div class="scan-actions">
+  <label class="btn small">${icon('camera')}<span>Take photo</span><input type="file" accept="image/*" capture="environment" hidden data-add-file></label>
+  <label class="btn small">${icon('upload')}<span>Upload file</span><input type="file" accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.txt" multiple hidden data-add-file></label></div>`;
+
+// ======================================================= DOCUMENTS
+let docFilter = 'all';
+export const documents = {
+  title: 'Required documents',
+  action: `<button class="btn primary" data-act="add-doc">${icon('plus')}<span>Add document</span></button>`,
+  render(params) {
+    const all = state.documents.map(d => ({ d, st: C.docStatus(d) }));
+    const counts = { expired: 0, soon: 0, ok: 0, none: 0, na: 0 };
+    all.forEach(x => counts[x.st.code]++);
+    const shown = all.filter(x => docFilter === 'all' || (docFilter === 'attention' ? ['expired', 'soon'].includes(x.st.code) : docFilter === 'missing' ? !x.d.fileIds.length && x.st.code !== 'na' : true));
+    const groups = {};
+    shown.forEach(x => (groups[x.d.group || 'Other'] ||= []).push(x));
+    const order = { expired: 0, soon: 1, ok: 2, none: 3, na: 4 };
+    const reg = g => g.includes('CAR 91');
+    return `
+    <div class="status-tiles">
+      <button class="tile expired ${docFilter === 'attention' ? 'on' : ''}" data-df="attention"><b>${counts.expired}</b><span>Expired</span></button>
+      <button class="tile soon ${docFilter === 'attention' ? 'on' : ''}" data-df="attention"><b>${counts.soon}</b><span>Due soon</span></button>
+      <button class="tile ok ${docFilter === 'all' ? 'on' : ''}" data-df="all"><b>${counts.ok}</b><span>Valid</span></button>
+      <button class="tile none ${docFilter === 'missing' ? 'on' : ''}" data-df="missing"><b>${all.filter(x => !x.d.fileIds.length && x.st.code !== 'na').length}</b><span>No file</span></button>
+    </div>
+    ${docFilter !== 'all' ? `<p class="muted small">Filtered: ${docFilter === 'attention' ? 'expired or due soon' : 'no file uploaded'} · <button class="link" data-df="all">Show all</button></p>` : ''}
+    ${Object.keys(groups).length ? Object.entries(groups).sort(([a], [b]) => (reg(b) - reg(a)) || (b.startsWith('On board') - a.startsWith('On board'))).map(([g, arr]) => `<h4 class="group-title">${h(g)}</h4>${g.startsWith('On board') ? '<p class="muted small doc-rule">Original or certified true copy in the aircraft on every flight. Pilots also carry their own licence and medical certificate (91.03.1(1)(b)(iii)).</p>' : ''}<ul class="list card flush">${(reg(g) ? arr : arr.sort((a, b) => order[a.st.code] - order[b.st.code] || (a.st.days ?? 1e9) - (b.st.days ?? 1e9))).map(({ d, st }) => `
+      <li><button class="row ${st.code === 'na' ? 'na' : ''}" data-doc="${d.id}"><span class="dot ${st.code}"></span><span class="grow"><b>${h(d.name)}</b><span class="muted small">${d.car ? `CAR ${h(d.car)} · ` : ''}${st.code === 'na' ? h(d.rule || '') : `${d.expiryDate ? 'Expires ' + fmtDate(d.expiryDate) : 'No expiry date'}${d.number ? ' · ' + h(d.number) : ''} · ${d.fileIds.length ? `${d.fileIds.length} file${d.fileIds.length > 1 ? 's' : ''}` : 'no file yet'}`}</span></span><span class="chip ${st.code}">${h(st.label)}</span></button></li>`).join('')}</ul>`).join('')
+      : emptyState('Nothing to show', 'No documents match this filter.')}`;
+  },
+  mount(root, rerender, params) {
+    document.querySelector('[data-act="add-doc"]')?.addEventListener('click', () => docForm());
+    root.querySelectorAll('[data-df]').forEach(b => b.onclick = () => { docFilter = b.dataset.df; rerender(); });
+    root.querySelectorAll('[data-doc]').forEach(b => b.onclick = () => docForm(state.documents.find(d => d.id === b.dataset.doc)));
+    if (params.open) { const d = state.documents.find(x => x.id === params.open); history.replaceState(null, '', '#/documents'); if (d) docForm(d); }
+  }
+};
+function docForm(existing) {
+  const isNew = !existing;
+  const d = existing ? { ...existing, fileIds: [...existing.fileIds] } : { id: uid(), name: '', group: 'Aircraft', number: '', issueDate: '', expiryDate: '', remindDays: 30, notes: '', fileIds: [] };
+  const groups = [...new Set(['Aircraft', 'Insurance', 'Equipment', 'Pilots', 'Partnership', ...state.documents.map(x => x.group)])];
+  let done = false;
+  const { root, close, wrap } = openModal(isNew ? 'Add document' : d.name, `
+    <form class="form">
+      <label>Document name<input name="name" value="${h(d.name)}" required></label>
+      <div class="two"><label>Group<input name="group" list="doc-groups" value="${h(d.group)}"><datalist id="doc-groups">${groups.map(g => `<option value="${h(g)}">`).join('')}</datalist></label>
+      <label>Reference / number<input name="number" value="${h(d.number)}"></label></div>
+      <div class="two"><label>Issue date<input type="date" name="issueDate" value="${h(d.issueDate)}"></label><label>Expiry date<input type="date" name="expiryDate" value="${h(d.expiryDate)}"></label></div>
+      <label>Warn me this many days before expiry<input type="number" name="remindDays" min="0" value="${h(d.remindDays)}"></label>
+      ${d.car ? `<div class="notice">${icon('info')}<div><b>SA CAR ${h(d.car)}</b>${d.onBoard ? ' · carry on board' : ''}${d.rule ? `<br>${h(d.rule)}` : ''}</div></div>
+      <label>Applies to this aircraft<select name="applies">${[['yes', 'Yes, required'], ['check', 'Only if one was issued'], ['no', 'Not applicable']].map(([v, l]) => `<option value="${v}" ${(d.applies || 'yes') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+      <label>Notes<textarea name="notes" rows="2">${h(d.notes)}</textarea></label>
+      <div class="field-label">Files</div>
+      <div class="file-list" data-attach></div>
+      ${attachButtons()}
+      <div class="form-actions">${isNew ? '' : `<button type="button" class="btn danger ghost" data-del>${icon('trash')}<span>Delete</span></button>`}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
+    </form>`);
+  const att = attachWidget(root, d, 'document', 'document');
+  const form = root.querySelector('form');
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    const rec = { ...d, ...formData(form) };
+    await att.commit();
+    if (isNew) state.documents.push(rec); else state.documents[state.documents.findIndex(x => x.id === d.id)] = rec;
+    done = true; await save(); close(); toast('Document saved', 'good');
+  };
+  root.querySelector('[data-del]')?.addEventListener('click', async () => {
+    if (!(await confirmBox(`Delete “${d.name}” and its files?`))) return;
+    for (const id of [...existing.fileIds, ...d.fileIds]) await fileDel(id);
+    state.documents = state.documents.filter(x => x.id !== d.id); done = true; await save(); close();
+  });
+  wrap.addEventListener('closed', () => { if (!done) att.rollback(); });
+}
+
+// ======================================================= FILE LIBRARY
+const lib = { kind: '', q: '' };
+export const files = {
+  title: 'All files',
+  async render() {
+    const all = (await fileAll()).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const owner = f => {
+      if (f.ref?.type === 'expense') { const e = state.expenses.find(x => x.id === f.ref.id); return e ? `Slip · ${e.vendor || 'expense'} · ${fmtDate(e.date)}` : 'Slip (unlinked)'; }
+      if (f.ref?.type === 'document') { const d = state.documents.find(x => x.id === f.ref.id); return d ? d.name : 'Document (unlinked)'; }
+      if (f.ref?.type === 'reference') { const r = state.refs.find(x => x.id === f.ref.id); return r ? 'Quick ref · ' + r.title : 'Reference (unlinked)'; }
+      return '';
+    };
+    const q = lib.q.toLowerCase();
+    const shown = all.filter(f => (!lib.kind || f.kind === lib.kind) && (!q || (f.name + ' ' + owner(f)).toLowerCase().includes(q)));
+    const total = all.reduce((a, f) => a + (f.size || 0), 0);
+    const cards = await Promise.all(shown.map(async f => `<button class="file-card" data-file="${f.id}"><span class="file-thumb">${f.type.startsWith('image/') ? `<img src="${URL.createObjectURL(f.blob)}" alt="" loading="lazy">` : icon(fileIcon(f.type))}</span><span class="file-meta"><b>${h(f.name)}</b><span class="muted small">${h(owner(f))}</span><span class="muted small">${fileSize(f.size || 0)} · ${fmtDate(f.createdAt.slice(0, 10))}</span></span></button>`));
+    return `
+    <div class="filters">
+      <label class="search">${icon('search')}<input type="search" placeholder="Search files" value="${h(lib.q)}" data-lq></label>
+      <div class="seg">${[['', 'All'], ['slip', 'Slips'], ['document', 'Documents'], ['reference', 'Reference']].map(([v, l]) => `<button class="${lib.kind === v ? 'on' : ''}" data-lk="${v}">${l}</button>`).join('')}</div>
+    </div>
+    <p class="muted small">${all.length} files · ${fileSize(total)} stored on this device</p>
+    ${shown.length ? `<div class="file-grid">${cards.join('')}</div>` : emptyState('No files', 'Slips, documents and reference files you upload appear here.')}`;
+  },
+  mount(root, rerender) {
+    root.querySelectorAll('[data-lk]').forEach(b => b.onclick = () => { lib.kind = b.dataset.lk; rerender(); });
+    const q = root.querySelector('[data-lq]');
+    q.oninput = () => { clearTimeout(q._t); q._t = setTimeout(async () => { lib.q = q.value; await rerender(); const i = document.querySelector('[data-lq]'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
+    root.querySelectorAll('[data-file]').forEach(b => b.onclick = () => viewFile(b.dataset.file));
+  }
+};
+
+// ======================================================= QUICK REFERENCE
+const SECTIONS = [['limits', 'Limits'], ['normal', 'Normal'], ['emergency', 'Emergency'], ['other', 'Other']];
+let refEdit = false, refTab = 'limits';
+const ticks = {}; // checklist ticks: per session, on this phone only
+export const reference = {
+  title: 'Quick reference',
+  action: `<button class="btn" data-act="ref-edit">${icon('edit')}<span data-ref-edit-label>Edit</span></button><button class="btn primary" data-act="add-ref">${icon('plus')}<span>Add card</span></button>`,
+  async render(params) {
+    if (params.tab && SECTIONS.some(([k]) => k === params.tab)) refTab = params.tab;
+    const list = state.refs.filter(r => (r.section || 'other') === refTab);
+    const cards = await Promise.all(list.map(async r => {
+      const fileLinks = await Promise.all((r.fileIds || []).map(async id => { const f = await fileGet(id); return f ? `<button class="btn small ghost" data-view="${id}">${icon(fileIcon(f.type))}<span>${h(f.name)}</span></button>` : ''; }));
+      const isCheck = r.kind === 'checklist';
+      const done = ticks[r.id] || new Set();
+      const body = isCheck
+        ? `<ol class="checklist">${r.items.map((i, n) => `<li class="${done.has(i.id) ? 'done' : ''}"><button class="ck-row" data-tick="${r.id}" data-item="${i.id}"><span class="ck-box">${icon('check')}</span><span class="ck-n">${n + 1}</span><span class="ck-label">${h(i.label)}</span><span class="ck-dots"></span><span class="ck-val">${h(i.value)}</span></button></li>`).join('')}</ol>`
+        : `<dl class="ref-list">${r.items.map(i => `<dt>${h(i.label)}</dt><dd class="${i.value ? '' : 'missing'}">${i.value ? h(i.value).replace(/\n/g, '<br>') : 'not set'}</dd>`).join('')}</dl>`;
+      return `<article class="card ref-card ${r.section === 'emergency' ? 'emergency' : ''} ${isCheck ? 'is-checklist' : ''}" id="ref-${r.id}">
+        <header class="card-head"><h3>${h(r.title)}</h3><span class="ref-actions">${r.page ? `<span class="page-ref">${h(r.page)}</span>` : ''}${isCheck && done.size ? `<button class="btn small ghost" data-reset="${r.id}">Reset ${done.size}/${r.items.length}</button>` : ''}${refEdit ? `<button class="icon-btn" data-ref="${r.id}" aria-label="Edit ${h(r.title)}">${icon('edit')}</button>` : ''}</span></header>
+        ${body}
+        ${r.notes ? `<p class="ref-note">${h(r.notes).replace(/\n/g, '<br>')}</p>` : ''}
+        ${fileLinks.length ? `<div class="ref-files">${fileLinks.join('')}</div>` : ''}
+      </article>`;
+    }));
+    return `
+    <div class="seg ref-tabs" role="tablist">${SECTIONS.map(([k, l]) => `<button role="tab" class="${refTab === k ? 'on' : ''} ${k === 'emergency' ? 'em' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    ${list.length > 2 ? `<nav class="ref-jump ${refTab === 'emergency' ? 'em' : ''}">${list.map(r => `<a href="#/reference" data-jump="${r.id}">${h(r.title.replace(/ \(.*\)$/, ''))}</a>`).join('')}</nav>` : ''}
+    ${refTab === 'other' ? '' : `<p class="poh-note">${icon('book')}<span>From the Super Decathlon (8KCAB) POH, page references shown. Speeds in <b>MPH</b>. The FAA-approved AFM for ZS-MHV (S/N 599-80) takes precedence if it differs.</span></p>`}
+    ${cards.length ? `<div class="ref-grid">${cards.join('')}</div>` : emptyState('No cards here yet', 'Tap “Add card” to add one.')}`;
+  },
+  mount(root, rerender, params = {}) {
+    if (params.tab) history.replaceState(null, '', '#/reference');
+    const lbl = document.querySelector('[data-ref-edit-label]'); if (lbl) lbl.textContent = refEdit ? 'Done' : 'Edit';
+    document.querySelector('[data-act="ref-edit"]')?.addEventListener('click', () => { refEdit = !refEdit; rerender(); });
+    document.querySelector('[data-act="add-ref"]')?.addEventListener('click', () => refForm(null, refTab));
+    root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { refTab = b.dataset.tab; window.scrollTo(0, 0); rerender(); });
+    root.querySelectorAll('[data-ref]').forEach(b => b.onclick = () => refForm(state.refs.find(r => r.id === b.dataset.ref)));
+    root.querySelectorAll('[data-view]').forEach(b => b.onclick = () => viewFile(b.dataset.view));
+    root.querySelectorAll('[data-jump]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById('ref-' + a.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+    root.querySelectorAll('[data-tick]').forEach(b => b.onclick = () => {
+      const set = ticks[b.dataset.tick] ||= new Set();
+      const id = b.dataset.item;
+      set.has(id) ? set.delete(id) : set.add(id);
+      const li = b.closest('li'); li.classList.toggle('done', set.has(id));
+      // keep the reset counter in step without a full re-render (keeps scroll position steady)
+      const card = b.closest('.ref-card'), total = card.querySelectorAll('.checklist li').length;
+      let rb = card.querySelector('[data-reset]');
+      if (!rb && set.size) { card.querySelector('.ref-actions').insertAdjacentHTML('afterbegin', `<button class="btn small ghost" data-reset="${b.dataset.tick}"></button>`); rb = card.querySelector('[data-reset]'); rb.onclick = resetHandler; }
+      if (rb) { rb.textContent = `Reset ${set.size}/${total}`; rb.hidden = !set.size; }
+      if (set.size === total) toast('Checklist complete', 'good');
+    });
+    const resetHandler = ev => { delete ticks[ev.currentTarget.dataset.reset]; rerender(); };
+    root.querySelectorAll('[data-reset]').forEach(b => b.onclick = resetHandler);
+  }
+};
+function refForm(existing, section = 'other') {
+  const isNew = !existing;
+  const r = existing ? { ...existing, items: existing.items.map(i => ({ ...i })), fileIds: [...(existing.fileIds || [])] } : { id: uid(), section, kind: section === 'limits' || section === 'other' ? 'list' : 'checklist', page: '', title: '', items: [{ id: uid(), label: '', value: '' }], notes: '', fileIds: [] };
+  let done = false;
+  const itemRow = i => `<div class="ref-item" data-item="${i.id}"><input placeholder="Item (e.g. Mixture)" value="${h(i.label)}" data-l><textarea rows="1" placeholder="Value / action (e.g. FULL RICH)" data-v>${h(i.value)}</textarea><button type="button" class="icon-btn" data-rmi aria-label="Remove row">${icon('trash')}</button></div>`;
+  const { root, close, wrap } = openModal(isNew ? 'New reference card' : 'Edit ' + r.title, `
+    <form class="form">
+      <label>Card title<input name="title" value="${h(r.title)}" required placeholder="e.g. Before take-off"></label>
+      <div class="two">
+        <label>Section<select name="section">${SECTIONS.map(([k, l]) => `<option value="${k}" ${r.section === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Type<select name="kind"><option value="list" ${r.kind !== 'checklist' ? 'selected' : ''}>Reference list</option><option value="checklist" ${r.kind === 'checklist' ? 'selected' : ''}>Tick-off checklist</option></select></label>
+      </div>
+      <label>POH / AFM page reference<input name="page" value="${h(r.page)}" placeholder="e.g. POH 3-9"></label>
+      <div class="field-label">Items (in order)</div>
+      <div class="ref-items" data-items>${r.items.map(itemRow).join('')}</div>
+      <button type="button" class="btn small" data-addi>${icon('plus')}<span>Add row</span></button>
+      <label>Notes<textarea name="notes" rows="2">${h(r.notes)}</textarea></label>
+      <div class="field-label">Attached files (POH pages, photos…)</div>
+      <div class="file-list" data-attach></div>
+      ${attachButtons()}
+      <div class="form-actions">${isNew ? '' : `<button type="button" class="btn danger ghost" data-del>${icon('trash')}<span>Delete card</span></button>`}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
+    </form>`, { wide: true });
+  const att = attachWidget(root, r, 'reference', 'reference');
+  const items = root.querySelector('[data-items]');
+  const bindRm = () => items.querySelectorAll('[data-rmi]').forEach(b => b.onclick = () => b.closest('.ref-item').remove());
+  bindRm();
+  root.querySelector('[data-addi]').onclick = () => { items.insertAdjacentHTML('beforeend', itemRow({ id: uid(), label: '', value: '' })); bindRm(); items.lastElementChild.querySelector('[data-l]').focus(); };
+  const form = root.querySelector('form');
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    const rec = { ...r, title: form.title.value.trim(), notes: form.notes.value.trim(), page: form.page.value.trim(), section: form.section.value, kind: form.kind.value,
+      items: [...items.querySelectorAll('.ref-item')].map(el => ({ id: el.dataset.item, label: el.querySelector('[data-l]').value.trim(), value: el.querySelector('[data-v]').value.trim() })).filter(i => i.label || i.value) };
+    await att.commit();
+    if (isNew) state.refs.push(rec); else state.refs[state.refs.findIndex(x => x.id === r.id)] = rec;
+    refTab = rec.section;
+    done = true; await save(); close(); toast('Saved', 'good');
+  };
+  root.querySelector('[data-del]')?.addEventListener('click', async () => {
+    if (!(await confirmBox(`Delete the “${r.title}” card?`))) return;
+    for (const id of [...(existing.fileIds || []), ...r.fileIds]) await fileDel(id);
+    state.refs = state.refs.filter(x => x.id !== r.id); done = true; await save(); close();
+  });
+  wrap.addEventListener('closed', () => { if (!done) att.rollback(); });
+}

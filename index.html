@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en-ZA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ZS-MHV · Super Decathlon</title>
+  <meta name="description" content="Expenses, documents, savings, loan and quick reference for Super Decathlon ZS-MHV. Works fully offline.">
+  <meta name="theme-color" content="#1b2448">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ZS-MHV">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/app.css">
+  <script>
+    // set theme before paint to avoid a flash
+    try { var t = localStorage.getItem('mhv-theme') || 'auto'; document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t; } catch (e) {}
+  </script>
+</head>
+<body>
+  <div id="app"><div class="splash"><div class="brand-mark big"></div><p>ZS-MHV</p></div></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

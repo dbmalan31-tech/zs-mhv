@@ -1,0 +1,135 @@
+import { load, onChange, state } from './store.js';
+import { icon, h } from './ui.js';
+import * as M from './views-money.js';
+import * as D from './views-docs.js';
+import * as S from './views-settings.js';
+import * as O from './views-ops.js';
+import { docStatus } from './calc.js';
+import { initSync, onSyncStatus, syncNow, syncStatus } from './sync.js';
+
+const routes = {
+  home: M.home, expenses: M.expenses, account: M.account, flights: M.flights, budget: M.budget, goals: M.goals, loan: M.loan, maintenance: O.maintenance, running: O.running,
+  documents: D.documents, files: D.files, reference: D.reference, more: S.more, settings: S.settings
+};
+
+// Sidebar (desktop) and tab bar (phone)
+const NAV = [
+  ['home', 'home', 'Overview'], ['expenses', 'receipt', 'Expenses'], ['account', 'wallet', 'Account'], ['flights', 'plane', 'Flying hours'],
+  ['budget', 'chart', 'Budget'], ['goals', 'target', 'Savings & future'], ['maintenance', 'wrench', 'Maintenance plan'], ['running', 'gauge', 'Cost per hour'], ['loan', 'bank', 'Loan'],
+  ['documents', 'doc', 'Documents'], ['files', 'folder', 'All files'], ['reference', 'book', 'Quick reference'], ['settings', 'gear', 'Settings']
+];
+const TABS = [['home', 'home', 'Home'], ['expenses', 'receipt', 'Expenses'], ['documents', 'doc', 'Docs'], ['reference', 'book', 'Quick ref'], ['more', 'more', 'More']];
+const MORE_CHILDREN = ['account', 'flights', 'budget', 'goals', 'maintenance', 'running', 'loan', 'files', 'settings', 'more'];
+
+function parseHash() {
+  const [path, qs] = (location.hash.replace(/^#\/?/, '') || 'home').split('?');
+  return { name: routes[path] ? path : 'home', params: Object.fromEntries(new URLSearchParams(qs || '')) };
+}
+
+function shell() {
+  document.getElementById('app').innerHTML = `
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark"><svg class="mono" viewBox="0 0 512 512" aria-hidden="true"><text x="248" y="318" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="900" font-size="190" fill="#1b2448" letter-spacing="-6">MHV</text><path transform="translate(418 118) scale(3.1) translate(-12 -12)" fill="#c8102e" d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7L12 17.3 5.8 21l1.6-7L2 9.2l7.1-.6z"/><rect x="76" y="362" width="360" height="22" fill="#c8102e"/></svg></span><div><b data-reg>${h(state.settings.aircraft)}</b><span>Super Decathlon</span></div></div>
+      <nav>${NAV.map(([r, ic, l]) => `<a href="#/${r}" data-nav="${r}">${icon(ic)}<span>${l}</span><i class="badge" data-badge="${r}"></i></a>`).join('')}</nav>
+      <button class="side-foot" data-sync-pill><span class="net-dot"></span><span data-net>Online</span></button>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn back" data-back aria-label="Back" hidden>${icon('back')}</button>
+        <h1 data-title></h1>
+        <button class="sync-pill" data-sync-pill aria-label="Sync status" hidden></button>
+        <div class="top-actions" data-actions></div>
+      </header>
+      <main id="view" tabindex="-1"></main>
+    </div>
+    <nav class="tabbar">${TABS.map(([r, ic, l]) => `<a href="#/${r}" data-tab="${r}">${icon(ic)}<span>${l}</span><i class="badge" data-badge="${r}"></i></a>`).join('')}</nav>`;
+  document.querySelector('[data-back]').onclick = () => { location.hash = '#/more'; };
+}
+
+let renderToken = 0;
+async function render() {
+  const { name, params } = parseHash();
+  const view = routes[name];
+  const token = ++renderToken;
+  const html = await view.render(params);
+  if (token !== renderToken) return;
+  const scroll = renderToken > 1 && render.lastName === name ? window.scrollY : 0;
+  document.querySelector('[data-title]').textContent = name === 'home' ? `${state.settings.aircraft}` : view.title;
+  document.querySelector('[data-actions]').innerHTML = view.action || '';
+  document.querySelector('[data-back]').hidden = !(MORE_CHILDREN.includes(name) && name !== 'more');
+  const root = document.getElementById('view');
+  root.className = 'view view-' + name;
+  root.innerHTML = html;
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === name));
+  document.querySelectorAll('[data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === name || (a.dataset.tab === 'more' && MORE_CHILDREN.includes(name))));
+  document.querySelector('[data-reg]').textContent = state.settings.aircraft;
+  document.title = `${view.title} · ${state.settings.aircraft}`;
+  view.mount(root, render, params);
+  updateBadges();
+  if (render.lastName !== name) { window.scrollTo(0, 0); } else window.scrollTo(0, scroll);
+  render.lastName = name;
+}
+
+function updateBadges() {
+  const n = state.documents.filter(d => ['expired', 'soon'].includes(docStatus(d).code)).length;
+  document.querySelectorAll('[data-badge="documents"]').forEach(b => { b.textContent = n || ''; b.hidden = !n; });
+  document.querySelectorAll('.badge:not([data-badge="documents"])').forEach(b => b.hidden = true);
+}
+
+function ago(ts) {
+  if (!ts) return 'never';
+  const m = Math.round((Date.now() - ts) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+}
+function netStatus() {
+  const on = navigator.onLine, st = syncStatus();
+  document.body.classList.toggle('offline', !on);
+  document.body.dataset.sync = st.state;
+  const el = document.querySelector('[data-net]');
+  if (el) el.textContent = st.state === 'off' ? (on ? 'Online · works offline too' : 'Offline · all features work')
+    : st.state === 'syncing' ? st.text : st.state === 'error' ? 'Sync problem: tap to retry'
+    : st.state === 'offline' ? 'Offline · will sync later' : `Synced ${ago(st.lastSync)}`;
+  const pill = document.querySelector('.sync-pill');
+  if (pill) {
+    pill.hidden = st.state === 'off';
+    pill.className = 'sync-pill ' + st.state;
+    pill.innerHTML = icon(st.state === 'offline' ? 'cloudoff' : st.state === 'error' ? 'alert' : 'sync');
+    pill.title = el ? el.textContent : '';
+  }
+}
+
+async function start() {
+  await load();
+  S.applyTheme();
+  shell();
+  onChange(render);
+  window.addEventListener('hashchange', render);
+  window.addEventListener('online', netStatus); window.addEventListener('offline', netStatus);
+  document.querySelectorAll('[data-sync-pill]').forEach(b => b.onclick = () => syncStatus().state === 'off' ? (location.hash = '#/settings') : syncNow());
+  onSyncStatus(st => { netStatus(); if (st.filesChanged && ['files', 'documents', 'reference'].includes(parseHash().name)) render(); });
+  setInterval(netStatus, 30000);
+  netStatus();
+  await render();
+  initSync();
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:' && !new URLSearchParams(location.search).has('nosw')) {
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        nw?.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            const bar = document.createElement('div');
+            bar.className = 'update-bar';
+            bar.innerHTML = `A new version of the app is ready. <button class="btn small primary">Reload</button>`;
+            bar.querySelector('button').onclick = () => location.reload();
+            document.body.appendChild(bar);
+          }
+        });
+      });
+    }).catch(err => console.warn('SW registration failed', err));
+  }
+}
+start().catch(err => {
+  console.error(err);
+  document.getElementById('app').innerHTML = `<div class="fatal"><h2>Something went wrong starting the app</h2><p>${h(err.message)}</p><p>If you're using private browsing, switch it off. The app needs on-device storage.</p></div>`;
+});
