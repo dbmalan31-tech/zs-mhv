@@ -51,7 +51,7 @@ function plane(cx, cy, span, rot, fill, hole, paint) {
 // fixed sprinkle of small background stars (same every time)
 const SKY = [[214, 12, 1.4], [246, 30, 1], [292, 14, 1.6], [372, 70, 1.2], [384, 16, 1], [330, 104, 1.1], [262, 8, 1], [356, 120, 1.3], [230, 46, 1], [396, 44, 1.2]];
 
-export function bannerSVG({ variant = 'burst', cream = '#efe6d2', red = '#c8102e', navy = '#1b2448', hole = '#26336e' } = {}) {
+export function bannerSVG({ variant = 'comet', cream = '#efe6d2', red = '#c8102e', navy = '#1b2448', hole = '#26336e' } = {}) {
   const sky = SKY.map(([x, y, r]) => star(x, y, r * 1.6, cream).replace('/>', ' opacity=".55"/>')).join('');
   let art = '';
   if (variant === 'burst') {
@@ -65,7 +65,7 @@ export function bannerSVG({ variant = 'burst', cream = '#efe6d2', red = '#c8102e
     const fan = [[[O, [90, 150], [190, 126], [250, 52]], 9, red], [[O, [100, 152], [214, 136], [282, 70]], 6, cream], [[O, [112, 154], [236, 146], [312, 88]], 9, red]];
     art = fan.map(([p, w, c]) => ribbon(p, .4, w, c)).join('')
       + [[250, 52, 9, red], [282, 70, 8, cream], [312, 88, 9, red], [262, 38, 5, cream], [298, 58, 4.5, red]].map(([x, y, r, c]) => star(x, y, r, c).replace('/>', ` stroke="${navy}" stroke-width="1.4"/>`)).join('')
-      + plane(356, 30, 74, -55, cream, hole, [red, navy]);
+      + plane(350, 44, 66, -50, cream, hole, [red, navy]);
   }
   return `<svg class="banner-art" viewBox="0 0 400 150" preserveAspectRatio="xMaxYMax meet" aria-hidden="true" focusable="false">${sky}${art}</svg>`;
 }
