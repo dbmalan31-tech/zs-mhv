@@ -55,6 +55,7 @@ export const home = {
         t('#/bookings', 'clock', 'Bookings', nextB ? `Next ${fmtDate(nextB.date, { day: 'numeric', month: 'short' })}` : 'Aircraft free'),
         t('#/snags', 'alert', 'Snags', nSnag ? `${nSnag} open` : 'None open', nSnag),
         t('#/wb', 'gauge', 'Weight & CG', 'Loading check'),
+        t('#/convert', 'swap', 'Converter', 'Units, DA, wind'),
         t('#/documents', 'doc', 'Documents', nDoc ? `${nDoc} need attention` : 'All valid', nDoc),
         t('#/maintenance', 'wrench', 'Maintenance', 'Plan & limits'),
         t('#/account', 'wallet', 'Account', 'Contributions'),
