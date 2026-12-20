@@ -626,3 +626,8 @@ svg.viz .lbl { font-size: 11px; }
 .conv-out b { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
 .conv-out .u { font-weight: 650; }
 .conv-out .muted.small { margin-left: auto; }
+.pos-in input { font-size: 1.15rem; font-weight: 650; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.conv-out.pos button { flex-direction: column; align-items: flex-start; gap: 2px; }
+.conv-out.pos .pl { font-size: .78rem; color: var(--muted); font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+.conv-out.pos b { font-size: 1.08rem; word-break: break-word; }
+.conv-out.pos .muted.small { margin-left: 0; }

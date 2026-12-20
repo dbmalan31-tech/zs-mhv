@@ -1,6 +1,7 @@
 // Unit converter: aviation units plus a few flight-prep calculators (pressure/density altitude, wind).
 import { pref } from './store.js';
-import { h } from './ui.js';
+import { h, toast } from './ui.js';
+import { parsePosition, formats } from './geo.js';
 
 // Linear groups: factor converts the unit to the group's base unit.
 const GROUPS = {
@@ -15,7 +16,7 @@ const GROUPS = {
   torque: { label: 'Torque', units: [['in-lb', 'inch-pounds', 0.112985], ['ft-lb', 'foot-pounds', 1.355818], ['Nm', 'newton-metres', 1]] },
   temp: { label: 'Temperature', temp: true, units: [['°C', 'Celsius'], ['°F', 'Fahrenheit'], ['K', 'Kelvin']] }
 };
-const TOOLS = { time: 'Time', alt: 'Density altitude', wind: 'Crosswind' };
+const TOOLS = { pos: 'GPS position', time: 'Time', alt: 'Density altitude', wind: 'Crosswind' };
 const DENS = [['avgas', 'Avgas 100LL', 0.72], ['mogas', 'Mogas', 0.74], ['jet', 'Jet A-1', 0.80]];
 
 const num = v => { const n = parseFloat(String(v).replace(',', '.').replace(/\s/g, '')); return Number.isFinite(n) ? n : null; };
@@ -53,6 +54,12 @@ function groupHTML(gk, st) {
 }
 
 function toolHTML(tk, st) {
+  if (tk === 'pos') return `
+    <label class="pos-in">Position<input type="text" data-p value="${h(st.p ?? '')}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="S25 45.300 E028 13.500"></label>
+    <div class="btn-row"><button type="button" class="btn small" data-here>${'⌖'} Use my position</button><a class="btn small ghost" data-map target="_blank" rel="noopener" hidden>Open in Maps</a></div>
+    <p class="muted small" data-p-read></p>
+    <ul class="conv-out pos" data-p-out></ul>
+    <p class="muted small">Type it any way: <b>-25.755, 28.225</b> · <b>S25 45.3 E028 13.5</b> · <b>25°45′18″S 28°13′30″E</b> · <b>2545S02814E</b> · UTM <b>35J 622600 7150800</b> · MGRS <b>35J PM 22600 50800</b>. Tap a result to copy it. All on WGS84, which matches South Africa’s Hartebeesthoek94 datum.</p>`;
   if (tk === 'time') return `
     <h4 class="group-title">Hours</h4>
     <div class="conv-in"><input type="text" inputmode="decimal" data-t-hrs value="${h(st.hrs ?? '1.5')}" aria-label="Hours"><span class="conv-hint">decimal (1.7) or h:mm (1:42)</span></div>
@@ -108,6 +115,29 @@ export const convert_ = {
       inp.addEventListener('focus', () => inp.select());
       out.addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (!b) return; const v = b.querySelector('b').textContent.replace(/\s/g, ''); if (v === '—') return; inp.value = v; sel.value = b.dataset.u; run(); });
       card.querySelector('[data-cv-dens]')?.addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b) return; dens = b.dataset.d; card.querySelectorAll('[data-d]').forEach(x => x.classList.toggle('on', x === b)); run(); });
+      run();
+      return;
+    }
+
+    if (cur === 'pos') {
+      const inp = card.querySelector('[data-p]'), out = card.querySelector('[data-p-out]'), read = card.querySelector('[data-p-read]'), map = card.querySelector('[data-map]');
+      const run = () => {
+        save({ p: inp.value });
+        if (!inp.value.trim()) { out.innerHTML = ''; read.textContent = ''; map.hidden = true; return; }
+        const p = parsePosition(inp.value);
+        if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon) || Math.abs(p.lat) > 90 || Math.abs(p.lon) > 180) { out.innerHTML = ''; read.textContent = 'Can’t read that position yet. See the examples below.'; map.hidden = true; return; }
+        read.textContent = `Read as ${p.read}.`;
+        out.innerHTML = formats(p.lat, p.lon).map(([l, v, n]) => `<li><button type="button" data-copy="${h(v)}"><span class="pl">${h(l)}</span><b>${h(v)}</b><span class="muted small">${h(n)}</span></button></li>`).join('');
+        map.href = `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lon.toFixed(6)}`; map.hidden = false;
+      };
+      inp.addEventListener('input', run);
+      out.addEventListener('click', async e => { const b = e.target.closest('[data-copy]'); if (!b) return; try { await navigator.clipboard.writeText(b.dataset.copy); toast('Copied'); } catch { toast('Copy not allowed here: press and hold to select'); } });
+      card.querySelector('[data-here]').addEventListener('click', () => {
+        if (!navigator.geolocation) return toast('This device can’t give a position');
+        toast('Getting position…');
+        navigator.geolocation.getCurrentPosition(pos => { inp.value = `${pos.coords.latitude.toFixed(6)}, ${pos.coords.longitude.toFixed(6)}`; run(); toast(`Position to about ${Math.round(pos.coords.accuracy)} m`); },
+          err => toast(err.code === 1 ? 'Location permission was refused' : 'Couldn’t get a position'), { enableHighAccuracy: true, timeout: 15000 });
+      });
       run();
       return;
     }
