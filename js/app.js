@@ -71,7 +71,7 @@ async function render() {
 }
 
 function updateBadges() {
-  const n = state.documents.filter(d => ['expired', 'soon'].includes(docStatus(d).code)).length;
+  const n = state.documents.filter(d => ['expired', 'soon'].includes(docStatus(d, state).code)).length;
   document.querySelectorAll('[data-badge="documents"]').forEach(b => { b.textContent = n || ''; b.hidden = !n; });
   document.querySelectorAll('.badge:not([data-badge="documents"])').forEach(b => b.hidden = true);
 }

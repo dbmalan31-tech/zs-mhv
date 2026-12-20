@@ -193,7 +193,7 @@ async function importDocPack(file) {
       d = { id: p.id, name: p.create.name, group: p.create.group || 'Aircraft', number: '', issueDate: '', expiryDate: '', remindDays: 0, notes: '', fileIds: [] };
       state.documents.push(d); created++;
     }
-    for (const k of ['number', 'issueDate', 'expiryDate', 'remindDays']) if (p.set?.[k] !== undefined && p.set[k] !== '') d[k] = p.set[k];
+    for (const k of ['number', 'issueDate', 'expiryDate', 'remindDays', 'expiryTT', 'remindHours']) if (p.set?.[k] !== undefined && p.set[k] !== '') d[k] = p.set[k];
     if (p.set?.notes && !(d.notes || '').includes(p.set.notes)) d.notes = d.notes ? d.notes + '\n' + p.set.notes : p.set.notes;
     d.fileIds ||= [];
     const have = new Set(d.fileIds.map(id => existing.get(id)?.name).filter(Boolean));

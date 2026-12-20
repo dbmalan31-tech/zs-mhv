@@ -130,6 +130,12 @@ export async function load() {
   await migratePoh();
   await migrateForecast();
   if ((state.docsVersion || 0) < PART91_VERSION) { applyPart91(state.documents); state.docsVersion = PART91_VERSION; await save({ quiet: true }); }
+  // The 2025 Release to Service lapses at 1697.1 tach h or 24 Nov 2026, whichever first: add its hour limit.
+  if (!state.docsTT) {
+    const crs = state.documents.find(d => d.id === 'doc-annual-inspection-mpi-certificate-of-release-to-service');
+    if (crs && crs.expiryDate === '2026-11-24' && (crs.expiryTT === undefined || crs.expiryTT === '')) { crs.expiryTT = 1697.1; crs.remindHours = 10; }
+    state.docsTT = 1; await save({ quiet: true });
+  }
   return state;
 }
 

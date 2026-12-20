@@ -16,7 +16,7 @@ export const home = {
   title: 'Overview',
   render() {
     const s = state, b = C.balances(s), key = monthKey(), ms = C.monthSummary(s, key);
-    const docs = s.documents.map(d => ({ d, st: C.docStatus(d) })).filter(x => x.st.code === 'expired' || x.st.code === 'soon').sort((a, b) => a.st.days - b.st.days);
+    const warns = C.warnings(s);
     const goals = C.goalCalcs(s).slice().sort((a, b) => a.monthsLeft - b.monthsLeft).slice(0, 3);
     const loan = C.loanStatus(s);
     const contrib = C.contributionStatus(s);
@@ -33,6 +33,11 @@ export const home = {
       <div class="hero-foot"><p class="hero-note">${b.check ? `Bank balance ${money(b.check.amount)} on ${fmtDate(b.check.date)}${b.total !== Number(b.check.amount) ? ', plus what was recorded since' : ''}.` : 'Not linked to the bank. Type in the balance from your banking app.'}</p>
       <button class="hero-btn" data-act="balance">${icon('edit')}<span>Update balance</span></button></div>
     </section>
+
+    ${warns.length ? `<section class="card warn-panel ${warns.some(w => w.level === 'bad') ? 'bad' : ''}">
+      <header class="card-head"><h3>${icon('alert')} ${warns.filter(w => w.level === 'bad').length ? `${warns.filter(w => w.level === 'bad').length} past the limit` : ''}${warns.some(w => w.level === 'bad') && warns.some(w => w.level === 'warn') ? ' · ' : ''}${warns.filter(w => w.level === 'warn').length ? `${warns.filter(w => w.level === 'warn').length} close to the limit` : ''}</h3></header>
+      <ul class="list compact">${warns.map(w => `<li><a href="${w.href}" class="row"><span class="dot ${w.level === 'bad' ? 'expired' : 'soon'}"></span><span class="grow"><b>${h(w.title)}</b><span class="muted small">${w.kind === 'doc' ? 'Document' : w.kind === 'hours' ? 'Maintenance · hours' : 'Maintenance · date'}</span></span><span class="chip ${w.level === 'bad' ? 'expired' : 'soon'}">${h(w.detail)}</span></a></li>`).join('')}</ul>
+    </section>` : `<div class="notice ok warn-ok">${icon('check')}<div>All documents and maintenance are within their limits.</div></div>`}
 
     <div class="quick">
       <button class="quick-btn primary" data-act="home-flight">${icon('plane')}<span>Log flight</span></button>
@@ -66,10 +71,6 @@ export const home = {
         ${unpaid.length ? `<div class="notice warn">${icon('users')}<div><b>${unpaid.length} of ${s.partners.length} partners</b> not yet recorded as paid this month.<br><a href="#/account" class="link">Record contributions</a></div></div>` : `<div class="notice ok">${icon('check')}<div>All partner contributions recorded for this month.</div></div>`}
       </section>
 
-      <section class="card">
-        <header class="card-head"><h3>Documents needing attention</h3><a href="#/documents" class="link">All ${icon('chevron')}</a></header>
-        ${docs.length ? `<ul class="list compact">${docs.slice(0, 5).map(({ d, st }) => `<li><a href="#/documents?open=${d.id}" class="row"><span class="dot ${st.code}"></span><span class="grow">${h(d.name)}</span><span class="chip ${st.code}">${h(st.label)}</span></a></li>`).join('')}</ul>` : `<div class="notice ok">${icon('check')}<div>No documents expired or due soon.</div></div>`}
-      </section>
 
       <section class="card">
         <header class="card-head"><h3>Savings & upcoming costs</h3><a href="#/goals" class="link">Plan ${icon('chevron')}</a></header>

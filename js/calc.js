@@ -202,14 +202,65 @@ export function projectLoan(balance, r, pmt, extra = 0) {
 }
 
 // ---------- Documents ----------
-export function docStatus(d) {
+// Status by expiry date and, if set, by aircraft total time (e.g. a Release to Service that lapses at
+// 1697.1 h or on a date, whichever first). Pass the state (s) so the hour limit can be checked.
+export function docStatus(d, s) {
   if (d.applies === 'no' && !d.fileIds?.length) return { code: 'na', label: 'Not applicable', days: null };
   if (d.applies === 'check' && !d.fileIds?.length) return { code: 'none', label: 'Only if issued', days: null };
-  if (!d.expiryDate) return { code: d.fileIds && d.fileIds.length ? 'ok' : 'none', label: d.fileIds && d.fileIds.length ? 'On file' : 'No expiry set', days: null };
-  const days = Math.ceil((new Date(d.expiryDate) - new Date(todayISO())) / 86400000);
-  if (days < 0) return { code: 'expired', label: `Expired ${-days} day${days === -1 ? '' : 's'} ago`, days };
-  if (days <= (Number(d.remindDays) || 30)) return { code: 'soon', label: days === 0 ? 'Expires today' : `Expires in ${days} day${days === 1 ? '' : 's'}`, days };
-  return { code: 'ok', label: `Valid · ${days} days left`, days };
+  const hasTT = d.expiryTT !== '' && d.expiryTT != null && !isNaN(Number(d.expiryTT));
+  if (!d.expiryDate && !hasTT) return { code: d.fileIds && d.fileIds.length ? 'ok' : 'none', label: d.fileIds && d.fileIds.length ? 'On file' : 'No expiry set', days: null };
+  const rank = { expired: 0, soon: 1, ok: 2 };
+  let byDate = null, byHours = null;
+  if (d.expiryDate) {
+    const days = Math.ceil((new Date(d.expiryDate) - new Date(todayISO())) / 86400000);
+    byDate = days < 0 ? { code: 'expired', label: `Expired ${-days} day${days === -1 ? '' : 's'} ago`, days }
+      : days <= (Number(d.remindDays) || 30) ? { code: 'soon', label: days === 0 ? 'Expires today' : `Expires in ${days} day${days === 1 ? '' : 's'}`, days }
+      : { code: 'ok', label: `Valid · ${days} days left`, days };
+  }
+  const tt = hasTT && s ? totalTime(s) : null;
+  if (tt) {
+    const left = round2(Number(d.expiryTT) - tt.tt), warn = d.remindHours === '' || d.remindHours == null ? 10 : Number(d.remindHours);
+    byHours = left <= 0 ? { code: 'expired', label: `Expired: ${Math.abs(left).toFixed(1)} h over`, hoursLeft: left }
+      : left <= warn ? { code: 'soon', label: `${left.toFixed(1)} h left`, hoursLeft: left }
+      : { code: 'ok', label: `Valid · ${left.toFixed(1)} h left`, hoursLeft: left };
+  }
+  if (!byDate) return byHours ? { ...byHours, days: null } : { code: d.fileIds?.length ? 'ok' : 'none', label: d.fileIds?.length ? 'On file' : 'Hour limit set', days: null };
+  if (!byHours) return byDate;
+  const worst = rank[byHours.code] < rank[byDate.code] ? byHours : byDate;
+  const label = worst.code === 'ok' ? `Valid · ${byDate.days} days / ${byHours.hoursLeft.toFixed(1)} h left` : worst.label;
+  return { code: worst.code, label, days: byDate.days, hoursLeft: byHours.hoursLeft };
+}
+
+// Hours a year actually flown, from the flights logged over the last 12 months (or since the first one).
+export function actualRate(s) {
+  const today = new Date(todayISO()), yearAgo = new Date(today); yearAgo.setFullYear(yearAgo.getFullYear() - 1);
+  const from = yearAgo.toISOString().slice(0, 10);
+  const fl = s.flights.filter(f => f.date > from && f.date <= todayISO());
+  if (!fl.length) return null;
+  const first = fl.map(f => f.date).sort()[0];
+  const days = Math.max(30, Math.round((today - new Date(first)) / 86400000) + 1);
+  const hours = sum(fl, f => f.hours);
+  return { perYear: Math.round(hours / days * 365), hours: round2(hours), since: first, days, rough: days < 90 };
+}
+
+// Everything past or close to a limit: documents (date or hours), hour-limited maintenance and
+// calendar maintenance due this month or next. level: 'bad' = passed, 'warn' = close.
+export function warnings(s) {
+  const out = [];
+  for (const d of s.documents) {
+    const st = docStatus(d, s);
+    if (st.code === 'expired' || st.code === 'soon') out.push({ level: st.code === 'expired' ? 'bad' : 'warn', kind: 'doc', title: d.name, detail: st.label, href: `#/documents?open=${d.id}`, sort: st.hoursLeft ?? st.days ?? 0 });
+  }
+  const comps = componentStatus(s).filter(c => c.code !== 'ok');
+  for (const c of comps) out.push({ level: c.left <= 0 ? 'bad' : 'warn', kind: 'hours', title: c.name, detail: c.left <= 0 ? `${Math.abs(c.left).toFixed(1)} h over the ${c.interval} h limit` : `${c.left.toFixed(1)} h left of ${c.interval} h`, href: '#/flights', sort: c.left });
+  const soonKey = keyFromIdx(mIdx(monthKey()) + 1), seen = new Set(comps.map(c => c.id));
+  const mon = k => new Date(k + '-01').toLocaleDateString('en-ZA', { month: 'short', year: 'numeric' });
+  for (const o of schedule(s)) {
+    if (o.n !== 0 || o.task.follows || seen.has(o.taskId) || o.basis === 'hours') continue;
+    if (o.overdue) out.push({ level: 'bad', kind: 'date', title: o.item.split(':')[0], detail: `Overdue since ${mon(o.due)}`, href: '#/maintenance', sort: -1 });
+    else if (o.due <= soonKey) out.push({ level: 'warn', kind: 'date', title: o.item.split(':')[0], detail: `Due ${mon(o.due)}`, href: '#/maintenance', sort: 1 });
+  }
+  return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1) || a.sort - b.sort);
 }
 
 // ---------- Maintenance plan ----------

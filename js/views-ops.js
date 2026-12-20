@@ -44,7 +44,7 @@ export const maintenance = {
           ${p.yearList.map(y => `<tr class="${p.biggest === y ? 'hi' : ''}"><td>${y.year}</td><td>${y.count}</td><td>${moneyShort(y.total)}</td><td>${moneyShort(y.total / partners())}</td></tr>`).join('')}
           <tr class="tot"><td>Total</td><td>${p.items.length}</td><td>${moneyShort(p.total)}</td><td>${moneyShort(p.total / partners())}</td></tr>
         </tbody></table></div>
-        <p class="muted small">Hour-based dates assume ${hpy} h a year (change it under <a class="link" href="#/running">Cost per hour</a>). No inflation is added: review the prices once a year.</p>
+        <p class="muted small">Hour-based dates assume ${hpy} h a year (change it under <a class="link" href="#/running">Cost per hour</a>).${(() => { const a = C.actualRate(s); return a ? ` You have actually flown at <b>${a.perYear} h a year</b>${a.rough ? ' so far (too few weeks to rely on)' : ''}.` : ''; })()} No inflation is added: review the prices once a year.</p>
       </section>
     </div>
     <h4 class="group-title">Tasks <span>how often each one repeats · tap to change</span></h4>
@@ -197,7 +197,7 @@ export const running = {
           <dt>+ Fixed costs <span class="muted small block">insurance, hangar etc. ${moneyShort(rc.fixedYear)} a year ÷ ${rc.hpy} h</span></dt><dd>${money(rc.fixedPerHour, { dec: 0 })}</dd>
           <dt class="total">Full cost per hour (excl. loan, ${vatBasis()})</dt><dd class="total">${money(rc.allIn, { dec: 0 })}</dd>
         </dl>
-        <p class="muted small">Prices last updated ${fmtDate(r.pricesUpdated)}. Based on ${rc.hpy} hours a year.</p>
+        <p class="muted small">Prices last updated ${fmtDate(r.pricesUpdated)}. Based on ${rc.hpy} hours a year${(() => { const a = C.actualRate(state); return a ? `; actually flown so far: ${a.perYear} h a year${a.rough ? ' (too early to rely on)' : ''}` : ''; })()}.</p>
       </section>
       <section class="card">
         <h3>Compared with what partners pay</h3>
@@ -265,10 +265,11 @@ function pricesForm() {
       <button type="button" class="btn small" data-addres>${icon('plus')}<span>Add reserve</span></button>
       <div class="two">
         <label>Hours flown a year<input type="number" inputmode="decimal" name="hoursPerYear" value="${h(r.hoursPerYear)}" required></label>
-<span></span>
+        <div class="rate-actual"><p class="muted small">${(() => { const a = C.actualRate(state); return a ? `Actually flown: <b>${a.perYear} h a year</b> (${a.hours} h since ${fmtDate(a.since)}${a.rough ? ', too short to be reliable yet' : ''}).` : 'No flights logged in the last 12 months yet.'; })()}</p>${C.actualRate(state) ? `<button type="button" class="btn small" data-userate="${C.actualRate(state).perYear}">Use ${C.actualRate(state).perYear} h</button>` : ''}</div>
       </div>
       <div class="form-actions"><span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
     </form>`, { wide: true });
+  root.querySelector('[data-userate]')?.addEventListener('click', ev => { root.querySelector('[name="hoursPerYear"]').value = ev.currentTarget.dataset.userate; });
   bindVatHint(root, '[name="avgasPerL"]', '[name="avgasVat"]'); bindVatHint(root, '[name="oilPerL"]', '[name="oilVat"]');
   const list = root.querySelector('[data-reslist]');
   const bind = () => list.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => b.closest('.res-row').remove());

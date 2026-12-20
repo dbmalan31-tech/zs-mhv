@@ -428,3 +428,16 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; }
 .chip.na, .dot.na { background: var(--line); color: var(--muted); }
 .row.na b { color: var(--muted); font-weight: 600; }
 .doc-rule { margin: -4px 4px 8px; }
+
+/* home warnings panel */
+.warn-panel { border-left: 4px solid var(--warn); }
+.warn-panel.bad { border-left-color: var(--bad); }
+.warn-panel h3 { display: flex; align-items: center; gap: 6px; }
+.warn-panel h3 .ic { width: 18px; height: 18px; color: var(--warn); }
+.warn-panel.bad h3 .ic { color: var(--bad); }
+.warn-panel .chip { white-space: nowrap; }
+.warn-ok { margin: 0; }
+.warn-panel .row .grow b, .warn-panel .row .grow { white-space: normal; overflow: visible; text-overflow: clip; }
+.warn-panel .row { align-items: center; }
+.rate-actual { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; justify-content: flex-end; }
+.rate-actual p { margin: 0; }

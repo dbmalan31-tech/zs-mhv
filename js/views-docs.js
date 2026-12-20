@@ -43,7 +43,7 @@ export const documents = {
   title: 'Required documents',
   action: `<button class="btn primary" data-act="add-doc">${icon('plus')}<span>Add document</span></button>`,
   render(params) {
-    const all = state.documents.map(d => ({ d, st: C.docStatus(d) }));
+    const all = state.documents.map(d => ({ d, st: C.docStatus(d, state) }));
     const counts = { expired: 0, soon: 0, ok: 0, none: 0, na: 0 };
     all.forEach(x => counts[x.st.code]++);
     const shown = all.filter(x => docFilter === 'all' || (docFilter === 'attention' ? ['expired', 'soon'].includes(x.st.code) : docFilter === 'missing' ? !x.d.fileIds.length && x.st.code !== 'na' : true));
@@ -60,7 +60,7 @@ export const documents = {
     </div>
     ${docFilter !== 'all' ? `<p class="muted small">Filtered: ${docFilter === 'attention' ? 'expired or due soon' : 'no file uploaded'} · <button class="link" data-df="all">Show all</button></p>` : ''}
     ${Object.keys(groups).length ? Object.entries(groups).sort(([a], [b]) => (reg(b) - reg(a)) || (b.startsWith('On board') - a.startsWith('On board'))).map(([g, arr]) => `<h4 class="group-title">${h(g)}</h4>${g.startsWith('On board') ? '<p class="muted small doc-rule">Original or certified true copy in the aircraft on every flight. Pilots also carry their own licence and medical certificate (91.03.1(1)(b)(iii)).</p>' : ''}<ul class="list card flush">${(reg(g) ? arr : arr.sort((a, b) => order[a.st.code] - order[b.st.code] || (a.st.days ?? 1e9) - (b.st.days ?? 1e9))).map(({ d, st }) => `
-      <li><button class="row ${st.code === 'na' ? 'na' : ''}" data-doc="${d.id}"><span class="dot ${st.code}"></span><span class="grow"><b>${h(d.name)}</b><span class="muted small">${d.car ? `CAR ${h(d.car)} · ` : ''}${st.code === 'na' ? h(d.rule || '') : `${d.expiryDate ? 'Expires ' + fmtDate(d.expiryDate) : 'No expiry date'}${d.number ? ' · ' + h(d.number) : ''} · ${d.fileIds.length ? `${d.fileIds.length} file${d.fileIds.length > 1 ? 's' : ''}` : 'no file yet'}`}</span></span><span class="chip ${st.code}">${h(st.label)}</span></button></li>`).join('')}</ul>`).join('')
+      <li><button class="row ${st.code === 'na' ? 'na' : ''}" data-doc="${d.id}"><span class="dot ${st.code}"></span><span class="grow"><b>${h(d.name)}</b><span class="muted small">${d.car ? `CAR ${h(d.car)} · ` : ''}${st.code === 'na' ? h(d.rule || '') : `${d.expiryDate ? 'Expires ' + fmtDate(d.expiryDate) : (d.expiryTT !== '' && d.expiryTT != null ? '' : 'No expiry date')}${d.expiryTT !== '' && d.expiryTT != null ? `${d.expiryDate ? ' or' : 'Expires'} at ${Number(d.expiryTT).toFixed(1)} h total time` : ''}${d.number ? ' · ' + h(d.number) : ''} · ${d.fileIds.length ? `${d.fileIds.length} file${d.fileIds.length > 1 ? 's' : ''}` : 'no file yet'}`}</span></span><span class="chip ${st.code}">${h(st.label)}</span></button></li>`).join('')}</ul>`).join('')
       : emptyState('Nothing to show', 'No documents match this filter.')}`;
   },
   mount(root, rerender, params) {
@@ -82,6 +82,8 @@ function docForm(existing) {
       <label>Reference / number<input name="number" value="${h(d.number)}"></label></div>
       <div class="two"><label>Issue date<input type="date" name="issueDate" value="${h(d.issueDate)}"></label><label>Expiry date<input type="date" name="expiryDate" value="${h(d.expiryDate)}"></label></div>
       <label>Warn me this many days before expiry<input type="number" name="remindDays" min="0" value="${h(d.remindDays)}"></label>
+      <div class="two"><label>Or expires at total time (h)<input type="number" name="expiryTT" step="0.1" inputmode="decimal" value="${h(d.expiryTT ?? '')}" placeholder="e.g. 1697.1"></label><label>Warn me this many hours before<input type="number" name="remindHours" min="0" step="0.1" inputmode="decimal" value="${h(d.remindHours ?? 10)}"></label></div>
+      <p class="muted small" data-ttnote>${(() => { const t = C.totalTime(state); return t ? `Aircraft total time now: ${t.tt.toFixed(1)} h. For a certificate that lapses on hours, such as a Release to Service, it counts down from this.` : 'Add a tach reading on the Flying hours page to track hour limits.'; })()}</p>
       ${d.car ? `<div class="notice">${icon('info')}<div><b>SA CAR ${h(d.car)}</b>${d.onBoard ? ' · carry on board' : ''}${d.rule ? `<br>${h(d.rule)}` : ''}</div></div>
       <label>Applies to this aircraft<select name="applies">${[['yes', 'Yes, required'], ['check', 'Only if one was issued'], ['no', 'Not applicable']].map(([v, l]) => `<option value="${v}" ${(d.applies || 'yes') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
       <label>Notes<textarea name="notes" rows="2">${h(d.notes)}</textarea></label>
