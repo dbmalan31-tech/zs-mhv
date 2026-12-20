@@ -560,3 +560,8 @@ body.cockpit .view-reference .ck-label { grid-column: 2; }
 body.cockpit .view-reference .ck-val { grid-column: 2; text-align: left; max-width: none; color: #ffd166; }
 body.cockpit .view-reference .checklist li.done .ck-val { color: var(--muted); }
 body.cockpit .view-reference .ck-row .ck-val { justify-self: start; margin: 0; text-align: left !important; }
+.cal-head { gap: 4px; }
+.cal-head h3 { flex: 1; text-align: center; }
+.today-btn { padding: 6px 12px; font-weight: 650; color: var(--brand-2); }
+.today-btn:disabled { opacity: .35; }
+.cal-grid { touch-action: pan-y; }

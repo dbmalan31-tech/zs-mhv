@@ -1,5 +1,5 @@
 // Offline support: every file the app needs (including the slip-reading engine) is cached on first visit.
-const VERSION = 'mhv-v33';
+const VERSION = 'mhv-v34';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/store.js', 'js/calc.js', 'js/ui.js', 'js/ocr.js',

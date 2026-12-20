@@ -101,46 +101,67 @@ export function snagForm(existing, preset = {}) {
 }
 
 // ======================================================= BOOKINGS
-let calMonth = '';
+let calMonth = '', calSel = '', calFromLink = '';
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const localToday = () => ymd(new Date());
+const bookRow = b => `<li><button class="row" data-book="${b.id}">${icon('clock')}<span class="grow"><b>${h(partnerName(b.partnerId))}${b.partnerId === me() ? ' <span class="chip">me</span>' : ''}</b><span class="muted small">${fmtDate(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.start}–${b.end}${b.note ? ' · ' + h(b.note) : ''}</span></span>${icon('edit', 'tiny')}</button></li>`;
+// The calendar card and the selected day's list are drawn on their own, so moving between months
+// or days only redraws them (instant, and the page doesn't jump).
+function calHTML() {
+  const today = localToday(), [y, m] = calMonth.split('-').map(Number);
+  const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate(), lead = (first.getDay() + 6) % 7;
+  const byDay = {}; for (const b of state.bookings || []) (byDay[b.date] ||= []).push(b);
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<span class="cal-cell empty"></span>');
+  for (let d = 1; d <= days; d++) {
+    const iso = `${calMonth}-${String(d).padStart(2, '0')}`, list = byDay[iso] || [];
+    cells.push(`<button class="cal-cell ${iso === today ? 'today' : ''} ${iso === calSel ? 'sel' : ''} ${iso < today ? 'past' : ''}" data-day="${iso}"><b>${d}</b><span class="cal-dots">${list.slice(0, 3).map(b => `<i class="${b.partnerId === me() ? 'mine' : ''}"></i>`).join('')}</span></button>`);
+  }
+  const onToday = calMonth === today.slice(0, 7) && calSel === today;
+  return `<header class="cal-head"><button class="icon-btn" data-mon="-1" aria-label="Previous month">${icon('back')}</button><h3>${first.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })}</h3><button class="btn small ghost today-btn" data-today ${onToday ? 'disabled' : ''}>Today</button><button class="icon-btn flip" data-mon="1" aria-label="Next month">${icon('back')}</button></header>
+    <div class="cal-grid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="cal-dow">${d}</span>`).join('')}${cells.join('')}</div>`;
+}
+function dayHTML() {
+  const list = (state.bookings || []).filter(b => b.date === calSel).sort((a, b) => a.start.localeCompare(b.start));
+  return `<h4 class="group-title">${fmtDate(calSel, { weekday: 'long', day: 'numeric', month: 'long' })} <button class="link small" data-book-day>${icon('plus', 'tiny')} Book this day</button></h4>
+    ${list.length ? `<ul class="list card flush">${list.map(bookRow).join('')}</ul>` : `<p class="muted">Nothing booked. The aircraft is free.</p>`}`;
+}
 export const bookings = {
   title: 'Bookings',
   action: `<button class="btn primary" data-act="book-add">${icon('plus')}<span>Book</span></button>`,
   render(params = {}) {
-    const today = localToday(), sel = params.d || today;
-    if (!calMonth || params.d) calMonth = sel.slice(0, 7);
-    const [y, m] = calMonth.split('-').map(Number);
-    const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate(), lead = (first.getDay() + 6) % 7;
-    const B = state.bookings || [];
-    const byDay = {}; for (const b of B) (byDay[b.date] ||= []).push(b);
-    const cells = [];
-    for (let i = 0; i < lead; i++) cells.push('<span class="cal-cell empty"></span>');
-    for (let d = 1; d <= days; d++) {
-      const iso = `${calMonth}-${String(d).padStart(2, '0')}`, list = byDay[iso] || [];
-      cells.push(`<button class="cal-cell ${iso === today ? 'today' : ''} ${iso === sel ? 'sel' : ''} ${iso < today ? 'past' : ''}" data-day="${iso}"><b>${d}</b><span class="cal-dots">${list.slice(0, 3).map(b => `<i class="${b.partnerId === me() ? 'mine' : ''}"></i>`).join('')}</span></button>`);
-    }
-    const dayList = (byDay[sel] || []).sort((a, b) => a.start.localeCompare(b.start));
-    const upcoming = B.filter(b => b.date >= today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).slice(0, 12);
-    const row = b => `<li><button class="row" data-book="${b.id}">${icon('clock')}<span class="grow"><b>${h(partnerName(b.partnerId))}${b.partnerId === me() ? ' <span class="chip">me</span>' : ''}</b><span class="muted small">${fmtDate(b.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${b.start}–${b.end}${b.note ? ' · ' + h(b.note) : ''}</span></span>${icon('edit', 'tiny')}</button></li>`;
+    const today = localToday();
+    // a link with ?d= (from Coming up or search) opens that day once; after that the arrows are in charge
+    if (params.d && params.d !== calFromLink) { calFromLink = params.d; calSel = params.d; calMonth = params.d.slice(0, 7); }
+    if (!calSel) calSel = today;
+    if (!calMonth) calMonth = calSel.slice(0, 7);
+    const upcoming = (state.bookings || []).filter(b => b.date >= today).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).slice(0, 12);
     return `
-    <section class="card cal">
-      <header class="cal-head"><button class="icon-btn" data-mon="-1" aria-label="Previous month">${icon('back')}</button><h3>${first.toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' })}</h3><button class="icon-btn flip" data-mon="1" aria-label="Next month">${icon('back')}</button></header>
-      <div class="cal-grid">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span class="cal-dow">${d}</span>`).join('')}${cells.join('')}</div>
-    </section>
-    <h4 class="group-title">${fmtDate(sel, { weekday: 'long', day: 'numeric', month: 'long' })} <button class="link small" data-book-day="${sel}">${icon('plus', 'tiny')} Book this day</button></h4>
-    ${dayList.length ? `<ul class="list card flush">${dayList.map(row).join('')}</ul>` : `<p class="muted">Nothing booked. The aircraft is free.</p>`}
+    <section class="card cal" data-cal>${calHTML()}</section>
+    <div data-dayview>${dayHTML()}</div>
     <h4 class="group-title">Coming up <span>${upcoming.length}</span></h4>
-    ${upcoming.length ? `<ul class="list card flush">${upcoming.map(row).join('')}</ul>` : emptyState('No bookings yet', 'Tap a day, then “Book this day”, so the other partners know the aircraft is taken.')}`;
+    ${upcoming.length ? `<ul class="list card flush">${upcoming.map(bookRow).join('')}</ul>` : emptyState('No bookings yet', 'Tap a day, then “Book this day”, so the other partners know the aircraft is taken.')}`;
   },
   mount(root, rerender, params = {}) {
-    const sel = params.d || localToday();
-    document.querySelector('[data-act="book-add"]')?.addEventListener('click', () => bookingForm(null, sel));
-    root.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { location.hash = '#/bookings?d=' + b.dataset.day; });
-    root.querySelectorAll('[data-mon]').forEach(b => b.onclick = () => { const [y, m] = calMonth.split('-').map(Number); const d = new Date(y, m - 1 + Number(b.dataset.mon), 1); calMonth = ymd(d).slice(0, 7); rerender(); });
-    root.querySelector('[data-book-day]')?.addEventListener('click', e => bookingForm(null, e.currentTarget.dataset.bookDay));
-    root.querySelectorAll('[data-book]').forEach(b => b.onclick = () => bookingForm(state.bookings.find(x => x.id === b.dataset.book)));
-    if (params.new) { history.replaceState(null, '', '#/bookings'); bookingForm(null, sel); }
+    const cal = root.querySelector('[data-cal]'), dayView = root.querySelector('[data-dayview]');
+    const bindRows = el => el.querySelectorAll('[data-book]').forEach(b => b.onclick = () => bookingForm(state.bookings.find(x => x.id === b.dataset.book)));
+    const drawDay = () => { dayView.innerHTML = dayHTML(); dayView.querySelector('[data-book-day]').onclick = () => bookingForm(null, calSel); bindRows(dayView); };
+    const drawCal = () => { cal.innerHTML = calHTML(); };
+    // one listener on the card handles every redraw
+    cal.onclick = e => {
+      const day = e.target.closest('[data-day]'), mon = e.target.closest('[data-mon]'), tod = e.target.closest('[data-today]');
+      if (day) { calSel = day.dataset.day; drawCal(); drawDay(); }
+      else if (mon) { const [y, m] = calMonth.split('-').map(Number); calMonth = ymd(new Date(y, m - 1 + Number(mon.dataset.mon), 1)).slice(0, 7); drawCal(); }
+      else if (tod) { calSel = localToday(); calMonth = calSel.slice(0, 7); drawCal(); drawDay(); }
+    };
+    // swipe left / right on the calendar to change month
+    let sx = null;
+    cal.addEventListener('touchstart', e => { sx = e.touches[0].clientX; }, { passive: true });
+    cal.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 60) cal.querySelector(`[data-mon="${dx < 0 ? 1 : -1}"]`).click(); }, { passive: true });
+    drawDay(); bindRows(root);
+    document.querySelector('[data-act="book-add"]')?.addEventListener('click', () => bookingForm(null, calSel));
+    if (params.d || params.new) history.replaceState(null, '', '#/bookings');
+    if (params.new) bookingForm(null, calSel);
   }
 };
 function bookingForm(existing, date) {
@@ -174,6 +195,7 @@ function bookingForm(existing, date) {
     state.bookings ||= [];
     const i = state.bookings.findIndex(x => x.id === b.id);
     if (i < 0) state.bookings.push(rec); else state.bookings[i] = rec;
+    calSel = rec.date; calMonth = rec.date.slice(0, 7);
     await save(); close(); toast(`Booked ${fmtDate(rec.date, { weekday: 'short', day: 'numeric', month: 'short' })} ${rec.start}–${rec.end}`, 'good');
   };
   root.querySelector('[data-del]')?.addEventListener('click', async () => {
