@@ -10,7 +10,10 @@ export const more = {
     const item = (href, ic, title, sub) => `<li><a class="row" href="${href}">${icon(ic)}<span class="grow"><b>${title}</b><span class="muted small">${sub}</span></span>${icon('chevron')}</a></li>`;
     return `<ul class="list card flush menu">
       ${item('#/account', 'wallet', 'Account & contributions', 'Balance, partner payments, deposits')}
-      ${item('#/flights', 'plane', 'Flying hours', 'Log flights, extra hours owed')}
+      ${item('#/documents', 'doc', 'Documents', 'Certificates, licences, expiry dates')}
+      ${item('#/bookings', 'clock', 'Bookings', 'Reserve the aircraft, see who has it')}
+      ${item('#/snags', 'alert', 'Snag list', 'Defects, over-g and hard landings')}
+      ${item('#/wb', 'gauge', 'Weight & balance', 'Loading and CG envelope check')}
       ${item('#/budget', 'chart', 'Monthly budget', 'Fixed costs, edit names & amounts')}
       ${item('#/goals', 'target', 'Savings & future costs', 'Medium-term savings & big expenses ahead')}
       ${item('#/maintenance', 'wrench', 'Maintenance plan', '5-year forecast, what to save each month')}
@@ -52,7 +55,7 @@ export const settings = {
     </section>
     <section class="card">
       <h3>Appearance <span class="muted small">(this phone only)</span></h3>
-      <div class="seg" data-theme-seg>${[['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark (night)']].map(([v, l]) => `<button class="${(pref('theme') || 'auto') === v ? 'on' : ''}" data-th="${v}">${l}</button>`).join('')}</div>
+      <div class="seg" data-theme-seg>${[['auto', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<button class="${(pref('theme') || 'auto') === v ? 'on' : ''}" data-th="${v}">${l}</button>`).join('')}</div>
       <label class="field-label" style="margin-top:12px">This phone belongs to (flights you log go under this name)</label>
       <select data-me-select><option value="">Not set</option>${state.partners.map(p => `<option value="${p.id}" ${pref('me') === p.id ? 'selected' : ''}>${h(p.name)}</option>`).join('')}</select>
       <h3>Partners</h3>
@@ -158,7 +161,7 @@ const catRow = c => `<div class="cat-edit" data-cid="${c.id}">
 
 const toB64 = blob => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
 
-async function backup() {
+export async function backup() {
   toast('Preparing backup…');
   const files = await fileAll();
   const out = { app: 'mhv-tracker', version: 1, exportedAt: new Date().toISOString(), state, files: [] };
@@ -169,9 +172,10 @@ async function backup() {
   const name = `${state.settings.aircraft}-backup-${todayISO()}.json`;
   const file = new File([blob], name, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] }) && /iphone|ipad|android/i.test(navigator.userAgent)) {
-    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file], title: name }); pref('lastBackup', String(Date.now())); return; } catch (e) { if (e.name === 'AbortError') return; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  pref('lastBackup', String(Date.now()));
 }
 
 // A document pack adds scanned documents (with their numbers and dates) to the Documents list.
@@ -227,7 +231,7 @@ async function restore(file) {
 }
 
 export function applyTheme() {
-  const t = pref('theme') || 'auto';
+  const t = pref('cockpit') === '1' ? 'dark' : (pref('theme') || 'auto');
   document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : t;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', document.documentElement.dataset.theme === 'dark' ? '#0b1020' : '#1b2448');
 }

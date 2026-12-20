@@ -1,25 +1,28 @@
-import { load, onChange, state } from './store.js';
+import { load, onChange, state, pref } from './store.js';
 import { icon, h, toast } from './ui.js';
 import * as M from './views-money.js';
 import * as D from './views-docs.js';
 import * as S from './views-settings.js';
 import * as O from './views-ops.js';
-import { docStatus } from './calc.js';
+import * as X from './views-extra.js';
+import { docStatus, openSnags } from './calc.js';
 import { initSync, onSyncStatus, syncNow, syncStatus } from './sync.js';
 
 const routes = {
   home: M.home, expenses: M.expenses, account: M.account, flights: M.flights, budget: M.budget, goals: M.goals, loan: M.loan, maintenance: O.maintenance, running: O.running,
-  documents: D.documents, files: D.files, reference: D.reference, more: S.more, settings: S.settings
+  documents: D.documents, files: D.files, reference: D.reference, more: S.more, settings: S.settings,
+  snags: X.snags, bookings: X.bookings, wb: X.wb
 };
 
 // Sidebar (desktop) and tab bar (phone)
 const NAV = [
-  ['home', 'home', 'Overview'], ['expenses', 'receipt', 'Expenses'], ['account', 'wallet', 'Account'], ['flights', 'plane', 'Flying hours'],
+  ['home', 'home', 'Overview'], ['flights', 'plane', 'Flying hours'], ['bookings', 'clock', 'Bookings'], ['snags', 'alert', 'Snag list'], ['wb', 'gauge', 'Weight & balance'], ['expenses', 'receipt', 'Expenses'], ['account', 'wallet', 'Account'],
   ['budget', 'chart', 'Budget'], ['goals', 'target', 'Savings & future'], ['maintenance', 'wrench', 'Maintenance plan'], ['running', 'gauge', 'Cost per hour'], ['loan', 'bank', 'Loans'],
   ['documents', 'doc', 'Documents'], ['files', 'folder', 'All files'], ['reference', 'book', 'Quick reference'], ['settings', 'gear', 'Settings']
 ];
-const TABS = [['home', 'home', 'Home'], ['expenses', 'receipt', 'Expenses'], ['documents', 'doc', 'Docs'], ['reference', 'book', 'Quick ref'], ['more', 'more', 'More']];
-const MORE_CHILDREN = ['account', 'flights', 'budget', 'goals', 'maintenance', 'running', 'loan', 'files', 'settings', 'more'];
+const TABS = [['home', 'home', 'Home'], ['flights', 'plane', 'Flying'], ['expenses', 'receipt', 'Expenses'], ['reference', 'book', 'Quick ref'], ['more', 'more', 'More']];
+const TAB_NAMES = TABS.map(t => t[0]);
+const MORE_CHILDREN = Object.keys(routes).filter(r => !TAB_NAMES.includes(r));
 
 function parseHash() {
   const [path, qs] = (location.hash.replace(/^#\/?/, '') || 'home').split('?');
@@ -37,13 +40,16 @@ function shell() {
       <header class="topbar">
         <button class="icon-btn back" data-back aria-label="Back" hidden>${icon('back')}</button>
         <h1 data-title></h1>
-        <button class="sync-pill" data-sync-pill aria-label="Sync status" hidden></button>
+        <button class="icon-btn search-btn" data-search aria-label="Search">${icon('search')}</button>
+        <button class="sync-pill" data-sync-pill aria-label="Sync status"></button>
         <div class="top-actions" data-actions></div>
       </header>
       <main id="view" tabindex="-1"></main>
     </div>
     <nav class="tabbar">${TABS.map(([r, ic, l]) => `<a href="#/${r}" data-tab="${r}">${icon(ic)}<span>${l}</span><i class="badge" data-badge="${r}"></i></a>`).join('')}</nav>`;
-  document.querySelector('[data-back]').onclick = () => { location.hash = '#/more'; };
+  document.querySelector('[data-back]').onclick = () => { if (history.length > 1 && sessionStorage.getItem('mhv-nav')) history.back(); else location.hash = '#/more'; };
+  document.querySelector('[data-search]').onclick = () => X.openSearch();
+  document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.closest('input,textarea,select') && !document.body.classList.contains('modal-open')) { e.preventDefault(); X.openSearch(); } });
 }
 
 let renderToken = 0;
@@ -57,15 +63,18 @@ async function render() {
   const title = typeof view.title === 'function' ? view.title(params) : view.title;
   document.querySelector('[data-title]').textContent = name === 'home' ? `${state.settings.aircraft}` : title;
   document.querySelector('[data-actions]').innerHTML = (typeof view.action === 'function' ? view.action(params) : view.action) || '';
-  document.querySelector('[data-back]').hidden = !(MORE_CHILDREN.includes(name) && name !== 'more');
+  document.querySelector('[data-back]').hidden = TAB_NAMES.includes(name);
   const root = document.getElementById('view');
   root.className = 'view view-' + name;
   root.innerHTML = html;
   document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === name));
   document.querySelectorAll('[data-tab]').forEach(a => a.classList.toggle('active', a.dataset.tab === name || (a.dataset.tab === 'more' && MORE_CHILDREN.includes(name))));
+  document.body.classList.toggle('cockpit', pref('cockpit') === '1');
+  if (render.lastName && render.lastName !== name) sessionStorage.setItem('mhv-nav', '1');
   document.querySelector('[data-reg]').textContent = state.settings.aircraft;
   document.title = `${title} · ${state.settings.aircraft}`;
   view.mount(root, render, params);
+  if (name !== 'reference') D.keepAwake(false);
   updateBadges();
   if (render.lastName !== name) { window.scrollTo(0, 0); } else window.scrollTo(0, scroll);
   render.lastName = name;
@@ -73,8 +82,10 @@ async function render() {
 
 function updateBadges() {
   const n = state.documents.filter(d => ['expired', 'soon'].includes(docStatus(d, state).code)).length;
-  document.querySelectorAll('[data-badge="documents"]').forEach(b => { b.textContent = n || ''; b.hidden = !n; });
-  document.querySelectorAll('.badge:not([data-badge="documents"])').forEach(b => b.hidden = true);
+  const sn = openSnags(state).length;
+  const set = (k, v) => document.querySelectorAll(`[data-badge="${k}"]`).forEach(b => { b.textContent = v || ''; b.hidden = !v; });
+  document.querySelectorAll('.badge').forEach(b => b.hidden = true);
+  set('documents', n); set('snags', sn); set('more', n + sn);
 }
 
 function ago(ts) {
@@ -92,10 +103,11 @@ function netStatus() {
     : st.state === 'offline' ? 'Offline · will sync later' : `Synced ${ago(st.lastSync)}`;
   const pill = document.querySelector('.sync-pill');
   if (pill) {
-    pill.hidden = st.state === 'off';
+    const lvl = st.state === 'off' ? 'none' : st.state === 'error' ? 'bad' : st.state === 'syncing' ? 'warn busy' : (!on || st.state === 'offline') ? 'warn' : 'ok';
     pill.className = 'sync-pill ' + st.state;
-    pill.innerHTML = icon(st.state === 'offline' ? 'cloudoff' : st.state === 'error' ? 'alert' : 'sync');
+    pill.innerHTML = `<span class="sync-dot ${lvl}"></span>`;
     pill.title = el ? el.textContent : '';
+    pill.setAttribute('aria-label', 'Sync: ' + pill.title);
   }
 }
 
@@ -106,7 +118,7 @@ async function start() {
   onChange(render);
   window.addEventListener('hashchange', render);
   window.addEventListener('online', netStatus); window.addEventListener('offline', netStatus);
-  document.querySelectorAll('[data-sync-pill]').forEach(b => b.onclick = () => syncStatus().state === 'off' ? (location.hash = '#/settings') : syncNow());
+  document.querySelectorAll('[data-sync-pill]').forEach(b => b.onclick = () => X.syncSheet());
   onSyncStatus(st => { netStatus(); if (st.filesChanged && ['files', 'documents', 'reference'].includes(parseHash().name)) render(); });
   setInterval(netStatus, 30000);
   netStatus();

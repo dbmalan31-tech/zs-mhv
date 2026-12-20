@@ -1,7 +1,18 @@
-import { state, save, uid } from './store.js';
+import { state, save, uid, pref } from './store.js';
+import { applyTheme } from './views-settings.js';
 import { fileAll, fileDel, fileGet } from './db.js';
 import * as C from './calc.js';
 import { h, fmtDate, toast, openModal, confirmBox, formData, storeFile, viewFile, thumbHTML, icon, emptyState, fileIcon, fileSize } from './ui.js';
+
+// Cockpit mode keeps the screen on while the quick reference is open (Wake Lock API; ignored where unsupported).
+let wakeLock = null, wantAwake = false;
+export async function keepAwake(on) {
+  wantAwake = on;
+  if (!on) { try { await wakeLock?.release(); } catch { } wakeLock = null; return; }
+  if (wakeLock || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+  try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch { }
+}
+document.addEventListener('visibilitychange', () => { if (wantAwake && document.visibilityState === 'visible') keepAwake(true); });
 
 // ---------- shared attachment widget ----------
 // Renders thumbnails + add buttons for an object with fileIds; new files are deleted again if the form is cancelled.
@@ -175,7 +186,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ti
 loadTicks();
 export const reference = {
   title: 'Quick reference',
-  action: `<button class="btn" data-act="ref-edit">${icon('edit')}<span data-ref-edit-label>Edit</span></button><button class="btn primary" data-act="add-ref">${icon('plus')}<span>Add card</span></button>`,
+  action: () => `<button class="btn cockpit-btn" data-act="cockpit">${icon('moon')}<span>Cockpit</span></button><button class="btn" data-act="ref-edit">${icon(refEdit ? 'check' : 'edit')}<span data-ref-edit-label>Edit</span></button>${refEdit ? `<button class="btn primary" data-act="add-ref">${icon('plus')}<span>Add card</span></button>` : ''}`,
   async render(params) {
     if (params.tab && SECTIONS.some(([k]) => k === params.tab)) refTab = params.tab;
     const list = state.refs.filter(r => (r.section || 'other') === refTab);
@@ -203,6 +214,10 @@ export const reference = {
   mount(root, rerender, params = {}) {
     tickRerender = rerender;
     if (params.tab) history.replaceState(null, '', '#/reference');
+    if (params.card) setTimeout(() => { const el = document.getElementById('ref-' + params.card); if (el) { el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); } }, 60);
+    const cb = document.querySelector('[data-act="cockpit"]');
+    if (cb) { cb.classList.toggle('on', pref('cockpit') === '1'); cb.onclick = () => { const on = pref('cockpit') !== '1'; pref('cockpit', on ? '1' : '0'); applyTheme(); keepAwake(on); toast(on ? 'Cockpit mode: dark, large text, screen stays on' : 'Cockpit mode off', 'good'); rerender(); }; }
+    keepAwake(pref('cockpit') === '1');
     const lbl = document.querySelector('[data-ref-edit-label]'); if (lbl) lbl.textContent = refEdit ? 'Done' : 'Edit';
     document.querySelector('[data-act="ref-edit"]')?.addEventListener('click', () => { refEdit = !refEdit; rerender(); });
     document.querySelector('[data-act="add-ref"]')?.addEventListener('click', () => refForm(null, refTab));

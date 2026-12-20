@@ -98,7 +98,8 @@ export function formData(form) {
   const o = {};
   for (const el of form.elements) {
     if (!el.name) continue;
-    if (el.type === 'checkbox') o[el.name] = el.checked;
+    if (el.type === 'radio') { if (el.checked) o[el.name] = el.value; }
+    else if (el.type === 'checkbox') o[el.name] = el.checked;
     else if (el.type === 'number') o[el.name] = el.value === '' ? '' : Number(el.value);
     else o[el.name] = el.value.trim();
   }

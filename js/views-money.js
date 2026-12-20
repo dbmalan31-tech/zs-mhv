@@ -3,6 +3,7 @@ import { fileDel } from './db.js';
 import * as C from './calc.js';
 import { vatBoth, vatSel, bindVatHint, vatBasis, h, money, moneyShort, fmtDate, fmtMonth, fmtDuration, toast, openModal, confirmBox, formData, storeFile, viewFile, thumbHTML, icon, progress, emptyState } from './ui.js';
 import { readSlip, parseSlip } from './ocr.js';
+import { snagForm, backupReminderHTML, bindBackupReminder } from './views-extra.js';
 import { completeItem, uncompleteByExpense, taskForExpense, guessItem } from './maint.js';
 import { mntForm } from './views-ops.js';
 
@@ -36,7 +37,7 @@ export const home = {
 
     ${warns.length ? `<section class="card warn-panel ${warns.some(w => w.level === 'bad') ? 'bad' : ''}">
       <header class="card-head"><h3>${icon('alert')} ${warns.filter(w => w.level === 'bad').length ? `${warns.filter(w => w.level === 'bad').length} past the limit` : ''}${warns.some(w => w.level === 'bad') && warns.some(w => w.level === 'warn') ? ' · ' : ''}${warns.filter(w => w.level === 'warn').length ? `${warns.filter(w => w.level === 'warn').length} close to the limit` : ''}</h3></header>
-      <ul class="list compact">${warns.map(w => `<li><a href="${w.href}" class="row"><span class="dot ${w.level === 'bad' ? 'expired' : 'soon'}"></span><span class="grow"><b>${h(w.title)}</b><span class="muted small">${w.kind === 'doc' ? 'Document' : w.kind === 'hours' ? 'Maintenance · hours' : 'Maintenance · date'}</span></span><span class="chip ${w.level === 'bad' ? 'expired' : 'soon'}">${h(w.detail)}</span></a></li>`).join('')}</ul>
+      <ul class="list compact">${warns.map(w => `<li><a href="${w.href}" class="row"><span class="dot ${w.level === 'bad' ? 'expired' : 'soon'}"></span><span class="grow"><b>${h(w.title)}</b><span class="muted small">${w.kind === 'doc' ? 'Document' : w.kind === 'snag' ? 'Snag list' : w.kind === 'hours' ? 'Maintenance · hours' : 'Maintenance · date'}</span></span><span class="chip ${w.level === 'bad' ? 'expired' : 'soon'}">${h(w.detail)}</span></a></li>`).join('')}</ul>
     </section>` : `<div class="notice ok warn-ok">${icon('check')}<div>All documents and maintenance are within their limits.</div></div>`}
 
     <div class="quick">
@@ -45,6 +46,21 @@ export const home = {
       <button class="quick-btn" data-act="add-expense">${icon('plus')}<span>Add expense</span></button>
       <a class="quick-btn em" href="#/reference?tab=emergency">${icon('alert')}<span>Emergency</span></a>
     </div>
+    ${backupReminderHTML()}
+    <nav class="tiles" aria-label="Sections">${(() => {
+      const nDoc = s.documents.filter(d => ['expired', 'soon'].includes(C.docStatus(d, s).code)).length, nSnag = C.openSnags(s).length;
+      const nextB = (s.bookings || []).filter(b => b.date >= todayISO()).sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))[0];
+      const t = (href, ic, label, sub, badge = '') => `<a class="tile" href="${href}">${icon(ic)}<b>${label}</b><span class="muted small">${sub}</span>${badge ? `<i class="badge">${badge}</i>` : ''}</a>`;
+      return [
+        t('#/bookings', 'clock', 'Bookings', nextB ? `Next ${fmtDate(nextB.date, { day: 'numeric', month: 'short' })}` : 'Aircraft free'),
+        t('#/snags', 'alert', 'Snags', nSnag ? `${nSnag} open` : 'None open', nSnag),
+        t('#/wb', 'gauge', 'Weight & CG', 'Loading check'),
+        t('#/documents', 'doc', 'Documents', nDoc ? `${nDoc} need attention` : 'All valid', nDoc),
+        t('#/maintenance', 'wrench', 'Maintenance', 'Plan & limits'),
+        t('#/loan', 'bank', 'Loans', loans.list.length ? moneyShort(loans.balance) + ' left' : 'None'),
+        t('#/account', 'wallet', 'Account', 'Contributions'),
+        t('#/budget', 'chart', 'Budget', 'Monthly costs')
+      ].join(''); })()}</nav>
 
     <div class="grid">
       ${(() => { const fl = s.flights.slice().sort((a, b) => b.date.localeCompare(a.date) || (b._u || 0) - (a._u || 0)).slice(0, 3); return fl.length ? `<section class="card span2">
@@ -91,8 +107,10 @@ export const home = {
       </section>
     </div>`;
   },
-  mount(root) {
+  mount(root, rerender, params = {}) {
     bindExpenseRows(root);
+    bindBackupReminder(root, rerender);
+    if (params.do) { history.replaceState(null, '', '#/home'); if (params.do === 'flight') flightForm(); else if (params.do === 'scan') expenseForm(null, { scan: true }); }
     root.querySelector('[data-act="balance"]')?.addEventListener('click', () => balanceForm());
     root.querySelector('[data-act="home-flight"]')?.addEventListener('click', () => flightForm());
     root.querySelectorAll('[data-flight]').forEach(b => b.onclick = () => flightForm(state.flights.find(f => f.id === b.dataset.flight)));
@@ -429,7 +447,7 @@ const me = () => { const id = pref('me'); return state.partners.some(p => p.id =
 
 export const flights = {
   title: 'Flying hours',
-  action: `<button class="btn primary" data-act="add-flight">${icon('plus')}<span>Log flight</span></button>`,
+  action: `<a class="btn" href="#/bookings">${icon('clock')}<span>Bookings</span></a><button class="btn primary" data-act="add-flight">${icon('plus')}<span>Log flight</span></button>`,
   render() {
     const s = state, my = me();
     const who = fl.who && s.partners.some(p => p.id === fl.who) ? fl.who : (my || s.partners[0]?.id);
@@ -491,7 +509,8 @@ export const flights = {
     ${list.length ? `<ul class="list card flush">${list.map(flightRow).join('')}</ul>`
       : emptyState('No flights in this period', 'Tap “Log flight” after each flight and enter the tach reading. It goes under your name and updates the aircraft total time.')}`;
   },
-  mount(root, rerender) {
+  mount(root, rerender, params = {}) {
+    if (params.new) { history.replaceState(null, '', '#/flights'); flightForm(); }
     root.querySelectorAll('[data-me]').forEach(b => b.onclick = () => { pref('me', b.dataset.me); fl.who = ''; toast('This phone is set to ' + partner(b.dataset.me).name, 'good'); rerender(); });
     root.querySelector('[data-who]').onchange = e => { fl.who = e.target.value; rerender(); };
     root.querySelector('[data-period]').onchange = e => { fl.period = e.target.value; rerender(); };
@@ -507,19 +526,26 @@ export const flights = {
     root.querySelectorAll('[data-extra]').forEach(b => b.onclick = () => depositForm(null, { type: 'flying-extra', partnerId: b.dataset.extra, month: b.dataset.month, ownership: 0, flying: Math.round(Number(b.dataset.amt) * 100) / 100, note: 'Extra flying hours' }));
   }
 };
-function flightForm(existing) {
+export function flightForm(existing) {
   const isNew = !existing, my = me();
-  const f = existing || { id: uid(), date: todayISO(), partnerId: my || state.partners[0]?.id, hours: '', route: '', notes: '' };
+  const lastMine = state.flights.filter(x => x.partnerId === (my || '')).sort((a, b) => b.date.localeCompare(a.date))[0];
+  const f = existing || { id: uid(), date: todayISO(), partnerId: my || state.partners[0]?.id, hours: '', route: lastMine?.route || '', notes: '' };
+  const routes = [...new Set(state.flights.map(x => x.route).filter(Boolean))].slice(-12);
+  const tt = C.totalTime(state)?.tt;
   const { root, close } = openModal(isNew ? 'Log flight' : 'Edit flight', `
-    <form class="form">
-      <label>Pilot<select name="partnerId">${partnerOptions(f.partnerId)}</select></label>
+    <form class="form quick-flight">
+      <div class="field-label">Pilot</div>
+      <div class="chip-pick" role="radiogroup">${state.partners.map(p => `<label><input type="radio" name="partnerId" value="${p.id}" ${p.id === f.partnerId ? 'checked' : ''}><span>${h(p.name)}${p.id === my ? ' (me)' : ''}</span></label>`).join('')}</div>
       ${isNew && !my ? `<label class="check"><input type="checkbox" name="setme" checked> This is my phone (remember me as the pilot)</label>` : ''}
-      <label>Date<input type="date" name="date" value="${h(f.date)}" required></label>
-      <div class="two"><label>Tach after the flight<input type="number" name="tachEnd" step="0.1" inputmode="decimal" value="${h(f.tachEnd ?? '')}" placeholder="e.g. ${(C.totalTime(state)?.tt ?? 0) + 1}"></label><label>Hours flown<input type="number" name="hours" step="0.1" min="0.1" inputmode="decimal" value="${h(f.hours)}" required></label></div>
-      <div class="muted small" data-tachnote></div>
-      <label>Route<input name="route" value="${h(f.route)}" placeholder="e.g. FAGC – local"></label>
-      <label>Notes<input name="notes" value="${h(f.notes)}"></label>
-      <div class="form-actions">${isNew ? '' : `<button type="button" class="btn danger ghost" data-del>${icon('trash')}<span>Delete</span></button>`}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
+      <label class="big-field">Tach after the flight<input type="number" name="tachEnd" step="0.1" inputmode="decimal" value="${h(f.tachEnd ?? '')}" placeholder="${tt != null ? (tt + 1).toFixed(1) : 'e.g. 1601.5'}" ${isNew ? 'autofocus' : ''}></label>
+      <div class="flight-sum" data-tachnote></div>
+      <div class="two"><label>Hours flown<input type="number" name="hours" step="0.1" min="0.1" inputmode="decimal" value="${h(f.hours)}" required></label><label>Date<input type="date" name="date" value="${h(f.date)}" required></label></div>
+      <details ${f.route && !isNew || f.notes ? 'open' : ''}><summary class="link">Route and notes</summary>
+        <label>Route<input name="route" value="${h(f.route)}" placeholder="e.g. FAGC – local" list="route-list"><datalist id="route-list">${routes.map(r => `<option value="${h(r)}">`).join('')}</datalist></label>
+        <label>Notes<input name="notes" value="${h(f.notes)}"></label>
+      </details>
+      ${isNew ? `<label class="check report-check"><input type="checkbox" name="report"> Something to report: a defect, over-g, hard landing or overspeed</label>` : ''}
+      <div class="form-actions">${isNew ? '' : `<button type="button" class="btn danger ghost" data-del>${icon('trash')}<span>Delete</span></button>`}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save flight</button></div>
     </form>`);
   const form = root.querySelector('form');
   // Total time before this flight (this flight and its own reading left out)
@@ -529,13 +555,14 @@ function flightForm(existing) {
     if (form.tachEnd.value !== '' && b) {
       const hrs = Math.round((Number(form.tachEnd.value) - b.tt) * 10) / 10;
       if (ev?.target !== form.hours && hrs > 0) form.hours.value = hrs;
-      note.innerHTML = hrs > 0 ? `Tach was ${b.tt.toFixed(1)} h before this flight, so <b>${hrs.toFixed(1)} h</b> flown.` : `Tach was already ${b.tt.toFixed(1)} h before this flight. Check the reading.`;
-    } else note.textContent = b ? `Tach before this flight: ${b.tt.toFixed(1)} h. Enter the reading after the flight and the hours fill in.` : '';
+      note.innerHTML = hrs > 0 ? `${icon('check')}<span><b>${hrs.toFixed(1)} h</b> flown · tach was ${b.tt.toFixed(1)} before</span>` : `${icon('alert')}<span>Tach was already ${b.tt.toFixed(1)} h before this flight. Check the reading.</span>`;
+      note.className = 'flight-sum ' + (hrs > 0 ? 'ok' : 'bad');
+    } else { note.className = 'flight-sum'; note.textContent = b ? `Tach before this flight: ${b.tt.toFixed(1)} h. Type the reading after the flight and the hours fill in.` : ''; }
   };
   form.addEventListener('input', tachUpd); tachUpd();
   form.onsubmit = async ev => {
     ev.preventDefault();
-    const { setme, ...d } = formData(form);
+    const { setme, report, ...d } = formData(form);
     if (setme) pref('me', d.partnerId);
     d.hours = Number(d.hours); d.tachEnd = d.tachEnd === '' ? '' : Number(d.tachEnd);
     const rec = { ...f, ...d, loggedBy: f.loggedBy || me() || d.partnerId };
@@ -546,6 +573,7 @@ function flightForm(existing) {
     await save(); close();
     const pfm = C.periodFlying(state, rec.partnerId, monthKey(rec.date), monthKey(rec.date));
     const soon = C.componentStatus(state).filter(c => c.code !== 'ok').map(c => `${c.name} ${c.left <= 0 ? 'overdue' : c.left.toFixed(1) + ' h left'}`);
+    if (report) snagForm(null, { flightId: rec.id, date: rec.date, reportedBy: rec.partnerId });
     toast(`Flight saved · ${pfm.hours.toFixed(1)} h this month${pfm.due ? ` · ${moneyShort(pfm.due)} to pay` : ''}${soon.length ? ' · ' + soon.join(', ') : ''}`, soon.length ? 'warn' : 'good');
   };
   root.querySelector('[data-del]')?.addEventListener('click', async () => {

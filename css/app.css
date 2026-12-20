@@ -445,3 +445,118 @@ button.link { background: none; border: 0; padding: 0; cursor: pointer; }
 .loan-open { display: block; color: inherit; text-decoration: none; }
 .loan-open .big-num { margin: 4px 0 8px; }
 .loan-card .card-head h3 .muted { font-weight: 500; }
+
+/* ---------- section tiles on Home ---------- */
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tile { position: relative; background: var(--surface); border-radius: 14px; padding: 12px 10px; box-shadow: var(--shadow); color: inherit; text-decoration: none; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tile .ic { width: 22px; height: 22px; color: var(--brand-2); margin-bottom: 4px; }
+.tile b { font-size: .86rem; } .tile .small { font-size: .72rem; line-height: 1.25; }
+.tile .badge { top: 8px; left: auto; right: 8px; }
+@media (max-width: 520px) { .tiles { grid-template-columns: repeat(4, 1fr); gap: 6px; } .tile { padding: 10px 6px; align-items: center; text-align: center; } .tile .small { display: none; } .tile b { font-size: .74rem; font-weight: 650; } }
+.notice.bad { background: var(--bad-bg); } .notice.bad .ic { color: var(--bad); }
+.backup-nudge .btn-row { margin-top: 8px; }
+
+/* ---------- quick flight form ---------- */
+.chip-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip-pick label { margin: 0; }
+.chip-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.chip-pick span { display: inline-block; padding: 9px 14px; border-radius: 999px; border: 1.5px solid var(--line); font-weight: 650; font-size: .92rem; background: var(--surface); cursor: pointer; }
+.chip-pick input:checked + span { background: var(--brand-2); border-color: var(--brand-2); color: #fff; }
+[data-theme="dark"] .chip-pick input:checked + span { color: #06101f; }
+.chip-pick input:focus-visible + span { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+.big-field input { font-size: 1.6rem; font-weight: 750; padding: 12px 14px; font-variant-numeric: tabular-nums; }
+.flight-sum { display: flex; gap: 8px; align-items: center; font-size: .9rem; color: var(--muted); min-height: 1.2em; }
+.flight-sum.ok { color: var(--ok); } .flight-sum.bad { color: var(--bad); }
+.flight-sum .ic { width: 18px; height: 18px; flex: none; }
+.quick-flight details summary { cursor: pointer; padding: 4px 0; font-size: .9rem; }
+.quick-flight details[open] summary { margin-bottom: 8px; }
+.report-check { background: var(--surface-2); padding: 10px 12px; border-radius: 10px; }
+
+/* ---------- snags ---------- */
+.snag-photos { display: flex; flex-wrap: wrap; gap: 8px; }
+.snag-thumb { position: relative; width: 76px; height: 76px; border-radius: 10px; overflow: hidden; background: var(--surface-2); }
+.snag-thumb > button:first-child { width: 100%; height: 100%; padding: 0; }
+.snag-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.snag-thumb .icon-btn { position: absolute; top: 2px; right: 2px; width: 26px; height: 26px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; }
+.snag-thumb .icon-btn .ic { width: 14px; height: 14px; }
+.fix-box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+
+/* ---------- bookings calendar ---------- */
+.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.cal-head h3 { margin: 0; }
+.icon-btn.flip .ic { transform: scaleX(-1); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.cal-dow { text-align: center; font-size: .72rem; font-weight: 700; color: var(--muted); padding: 4px 0; }
+.cal-cell { min-width: 0; padding: 0; aspect-ratio: 1 / .9; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.cal-cell b { font-size: .92rem; font-weight: 600; }
+.cal-cell.past b { color: var(--muted); font-weight: 500; }
+.cal-cell.today b { color: var(--accent); font-weight: 800; }
+.cal-cell.sel { background: var(--brand-2); } .cal-cell.sel b { color: #fff; }
+[data-theme="dark"] .cal-cell.sel b { color: #06101f; }
+.cal-cell:not(.empty):not(.sel):hover { background: var(--surface-2); }
+.cal-dots { display: flex; gap: 3px; height: 6px; }
+.cal-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
+.cal-dots i.mine { background: var(--ok); }
+.cal-cell.sel .cal-dots i { background: #fff; }
+.seg.small button { padding: 6px 10px; font-size: .8rem; }
+
+/* ---------- weight & balance ---------- */
+.wb-verdict { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 14px; margin-bottom: 10px; }
+.wb-verdict .ic { width: 30px; height: 30px; flex: none; }
+.wb-verdict b { display: block; font-size: 1.2rem; } .wb-verdict span { font-size: .85rem; color: var(--muted); }
+.wb-verdict.ok { background: var(--ok-bg); } .wb-verdict.ok .ic, .wb-verdict.ok b { color: var(--ok); }
+.wb-verdict.bad { background: var(--bad-bg); } .wb-verdict.bad .ic, .wb-verdict.bad b { color: var(--bad); }
+.wb-probs { margin: 0 0 10px; padding-left: 20px; color: var(--bad); font-weight: 600; font-size: .9rem; }
+.stat-row .small { display: block; }
+svg.env { width: 100%; max-width: 560px; height: auto; display: block; margin: 0 auto; font-size: 10px; fill: var(--muted); }
+svg.env .g { stroke: var(--line); stroke-width: 1; }
+svg.env .envp { fill: color-mix(in srgb, var(--ok) 14%, transparent); stroke: var(--ok); stroke-width: 2; }
+svg.env .path { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg.env circle.to { fill: var(--brand-2); } svg.env circle.land { fill: var(--surface); stroke: var(--brand-2); stroke-width: 2.5; }
+svg.env circle.bad { fill: var(--bad); }
+svg.env .lbl { fill: var(--text); font-weight: 700; font-size: 10px; }
+
+/* ---------- search ---------- */
+.search-box { display: flex; align-items: center; gap: 8px; border: 1.5px solid var(--line); border-radius: 12px; padding: 4px 12px; background: var(--surface); }
+.search-box .ic { width: 20px; height: 20px; color: var(--muted); flex: none; }
+.search-box input { border: 0; background: transparent; padding: 10px 0; font-size: 1.05rem; flex: 1; outline: none; box-shadow: none; }
+.search-res { margin-top: 8px; min-height: 120px; }
+.search-btn .ic { width: 22px; height: 22px; }
+.ref-card.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0%, 40% { box-shadow: 0 0 0 3px var(--brand-2); } 100% { box-shadow: var(--shadow); } }
+
+/* ---------- sync light ---------- */
+.sync-pill { width: 40px; height: 40px; }
+.sync-dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; background: var(--none); box-shadow: 0 0 0 3px color-mix(in srgb, var(--none) 22%, transparent); }
+.sync-dot.ok { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+.sync-dot.warn { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 22%, transparent); }
+.sync-dot.bad { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--bad) 22%, transparent); }
+.sync-dot.busy { animation: pulse 1s infinite alternate; }
+.sync-dot.big { width: 18px; height: 18px; flex: none; margin-top: 3px; }
+.sync-sheet { display: flex; gap: 14px; align-items: flex-start; }
+.sync-sheet b { font-size: 1.1rem; } .sync-sheet p { margin: 4px 0 0; }
+
+/* ---------- cockpit mode (quick reference): big text, high contrast ---------- */
+.btn.cockpit-btn.on { background: var(--brand-2); color: #06101f; border-color: var(--brand-2); }
+body.cockpit .view-reference { font-size: 1.12rem; }
+body.cockpit .view-reference .ref-card h3 { font-size: 1.35rem; }
+body.cockpit .view-reference .ck-row { min-height: 60px; padding: 14px 4px; }
+body.cockpit .view-reference .ck-label { font-size: 1.22rem; }
+body.cockpit .view-reference .ck-val { font-size: 1.25rem; color: #fff; }
+body.cockpit .view-reference .ck-box { width: 30px; height: 30px; }
+body.cockpit .view-reference .ck-n { font-size: .9rem; }
+body.cockpit .view-reference .ref-list dt { font-size: 1.1rem; }
+body.cockpit .view-reference .ref-list dd { font-size: 1.4rem; color: #fff; }
+body.cockpit .view-reference .ref-tabs button { font-size: 1rem; padding: 10px 14px; }
+body.cockpit .view-reference .ref-note { font-size: 1.05rem; }
+body.cockpit .view-reference .ref-list { grid-template-columns: 1fr; }
+body.cockpit .view-reference .ref-list dt { border-top: 1px solid var(--line); padding: 10px 0 2px; }
+body.cockpit .view-reference .ref-list dd { border-top: 0; text-align: left; padding: 0 0 10px; font-size: 1.25rem; }
+body.cockpit .view-reference .page-ref { display: none; }
+body.cockpit .view-reference .ck-row { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; row-gap: 2px; align-items: center; flex-wrap: nowrap; }
+body.cockpit .view-reference .ck-box { grid-row: span 2; }
+body.cockpit .view-reference .ck-n, body.cockpit .view-reference .ck-dots { display: none; }
+body.cockpit .view-reference .ck-label { grid-column: 2; }
+body.cockpit .view-reference .ck-val { grid-column: 2; text-align: left; max-width: none; color: #ffd166; }
+body.cockpit .view-reference .checklist li.done .ck-val { color: var(--muted); }
+body.cockpit .view-reference .ck-row .ck-val { justify-self: start; margin: 0; text-align: left !important; }
