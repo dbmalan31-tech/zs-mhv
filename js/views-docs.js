@@ -142,7 +142,35 @@ export const files = {
 // ======================================================= QUICK REFERENCE
 const SECTIONS = [['limits', 'Limits'], ['normal', 'Normal'], ['emergency', 'Emergency'], ['other', 'Other']];
 let refEdit = false, refTab = 'limits';
-const ticks = {}; // checklist ticks: per session, on this phone only
+// Checklist ticks: on this phone only. They all clear 15 minutes after the most recent tick, so the next
+// flight starts with a clean checklist. Kept in localStorage so the timer survives closing the app.
+const TICK_KEY = 'mhv-ticks', TICK_MS = 15 * 60 * 1000;
+const ticks = {};
+let tickAt = 0, tickTimer = null, tickRerender = null;
+function loadTicks() {
+  try {
+    const o = JSON.parse(localStorage.getItem(TICK_KEY) || 'null');
+    if (o && Date.now() - o.at < TICK_MS) { tickAt = o.at; Object.entries(o.t).forEach(([k, v]) => { ticks[k] = new Set(v); }); armTicks(); return; }
+  } catch (e) { /* ignore a damaged entry */ }
+  localStorage.removeItem(TICK_KEY);
+}
+function saveTicks() {
+  Object.keys(ticks).forEach(k => { if (!ticks[k].size) delete ticks[k]; });
+  if (!Object.keys(ticks).length) { tickAt = 0; localStorage.removeItem(TICK_KEY); clearTimeout(tickTimer); return; }
+  tickAt = Date.now();
+  localStorage.setItem(TICK_KEY, JSON.stringify({ at: tickAt, t: Object.fromEntries(Object.entries(ticks).map(([k, v]) => [k, [...v]])) }));
+  armTicks();
+}
+function armTicks() { clearTimeout(tickTimer); if (tickAt) tickTimer = setTimeout(clearTicks, Math.max(0, tickAt + TICK_MS - Date.now())); }
+function clearTicks() {
+  const had = Object.keys(ticks).length;
+  Object.keys(ticks).forEach(k => delete ticks[k]);
+  tickAt = 0; clearTimeout(tickTimer); localStorage.removeItem(TICK_KEY);
+  if (had && document.querySelector('.ref-tabs')) tickRerender?.();
+}
+// a sleeping phone can delay the timer: check again whenever the app comes back to the front
+document.addEventListener('visibilitychange', () => { if (!document.hidden && tickAt && Date.now() - tickAt >= TICK_MS) clearTicks(); });
+loadTicks();
 export const reference = {
   title: 'Quick reference',
   action: `<button class="btn" data-act="ref-edit">${icon('edit')}<span data-ref-edit-label>Edit</span></button><button class="btn primary" data-act="add-ref">${icon('plus')}<span>Add card</span></button>`,
@@ -167,9 +195,11 @@ export const reference = {
     <div class="seg ref-tabs" role="tablist">${SECTIONS.map(([k, l]) => `<button role="tab" class="${refTab === k ? 'on' : ''} ${k === 'emergency' ? 'em' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
     ${list.length > 2 ? `<nav class="ref-jump ${refTab === 'emergency' ? 'em' : ''}">${list.map(r => `<a href="#/reference" data-jump="${r.id}">${h(r.title.replace(/ \(.*\)$/, ''))}</a>`).join('')}</nav>` : ''}
     ${refTab === 'other' ? '' : `<p class="poh-note">${icon('book')}<span>From the Super Decathlon (8KCAB) POH, page references shown. Speeds in <b>MPH</b>. The FAA-approved AFM for ZS-MHV (S/N 599-80) takes precedence if it differs.</span></p>`}
+    ${list.some(r => r.kind === 'checklist') ? `<p class="muted small tick-note">Ticks clear automatically 15 minutes after the last tick.</p>` : ''}
     ${cards.length ? `<div class="ref-grid">${cards.join('')}</div>` : emptyState('No cards here yet', 'Tap “Add card” to add one.')}`;
   },
   mount(root, rerender, params = {}) {
+    tickRerender = rerender;
     if (params.tab) history.replaceState(null, '', '#/reference');
     const lbl = document.querySelector('[data-ref-edit-label]'); if (lbl) lbl.textContent = refEdit ? 'Done' : 'Edit';
     document.querySelector('[data-act="ref-edit"]')?.addEventListener('click', () => { refEdit = !refEdit; rerender(); });
@@ -182,6 +212,7 @@ export const reference = {
       const set = ticks[b.dataset.tick] ||= new Set();
       const id = b.dataset.item;
       set.has(id) ? set.delete(id) : set.add(id);
+      saveTicks();
       const li = b.closest('li'); li.classList.toggle('done', set.has(id));
       // keep the reset counter in step without a full re-render (keeps scroll position steady)
       const card = b.closest('.ref-card'), total = card.querySelectorAll('.checklist li').length;
@@ -190,7 +221,7 @@ export const reference = {
       if (rb) { rb.textContent = `Reset ${set.size}/${total}`; rb.hidden = !set.size; }
       if (set.size === total) toast('Checklist complete', 'good');
     });
-    const resetHandler = ev => { delete ticks[ev.currentTarget.dataset.reset]; rerender(); };
+    const resetHandler = ev => { delete ticks[ev.currentTarget.dataset.reset]; saveTicks(); rerender(); };
     root.querySelectorAll('[data-reset]').forEach(b => b.onclick = resetHandler);
   }
 };
