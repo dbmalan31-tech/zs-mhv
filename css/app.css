@@ -366,6 +366,11 @@ code { font-size: .85em; background: var(--surface-2); border: 1px solid var(--l
 .table tr.tot td { font-weight: 750; border-top: 2px solid var(--line); }
 .block { display: block; font-weight: 400; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.tank-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.tank-btns .btn { flex-direction: column; gap: 1px; padding: 6px 4px; height: auto; line-height: 1.2; }
+.tank-btns .btn b { font-size: 12px; white-space: nowrap; }
+.tank-btns .btn span { font-size: 11px; font-weight: 500; opacity: .75; white-space: nowrap; }
+@media (max-width: 520px) { .tank-btns { grid-template-columns: repeat(2, 1fr); } }
 .res-row { display: grid; grid-template-columns: 1.6fr 1fr .8fr auto; gap: 6px; margin-bottom: 6px; align-items: center; }
 .big-num small { font-size: .9rem; font-weight: 600; }
 [data-mnt] .grow b, [data-mnt] .grow > .muted { white-space: normal; overflow: visible; text-overflow: clip; display: block; }

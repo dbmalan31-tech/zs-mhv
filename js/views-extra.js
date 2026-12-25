@@ -207,6 +207,10 @@ function bookingForm(existing, date) {
 // ======================================================= WEIGHT & BALANCE
 const wbLoad = () => { try { return JSON.parse(pref('wb') || '{}'); } catch { return {}; } };
 const kg = lb => lb / C.LB;
+// POH section IV cruise performance: 70% power at 2500 rpm burns 9.1 US gal/h (8.9–9.3 across 2400–2600 rpm)
+const GPH70 = 9.1;
+const endur = L => { const m = Math.round(Math.max(0, L) / C.L_PER_GAL / GPH70 * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
+const TANKS = [['Full', 151], ['¾', 114], ['½', 76], ['¼', 38]];
 export const wb = {
   title: 'Weight & balance',
   render() {
@@ -223,8 +227,8 @@ export const wb = {
           <label data-bag>Baggage (kg)<input type="number" name="bagKg" inputmode="decimal" step="0.5" min="0" max="45" value="${v.bagKg}"></label>
           <div class="two"><label>Fuel at take-off (litres)<input type="number" name="fuelL" inputmode="decimal" step="1" min="0" max="151" value="${v.fuelL}"></label>
           <label>Fuel at landing (litres)<input type="number" name="landFuelL" inputmode="decimal" step="1" min="0" value="${v.landFuelL}"></label></div>
-          <div class="btn-row"><button type="button" class="btn small" data-fuel="151">Full (151 L)</button><button type="button" class="btn small" data-fuel="114">¾ (114 L)</button><button type="button" class="btn small" data-fuel="76">½ (76 L)</button></div>
-          <p class="muted small">Weigh people with parachutes on. 40 US gal (151 L) usable, 6 lb per gal.</p>
+          <div class="tank-btns">${TANKS.map(([l, L]) => `<button type="button" class="btn small" data-fuel="${L}"><b>${l} · ${L} L</b><span>${endur(L)} at 70%</span></button>`).join('')}</div>
+          <p class="muted small">Weigh people with parachutes on. 40 US gal (151 L) usable, 6 lb per gal. Endurance is the usable fuel at 70% power, ${GPH70} US gal/h (${(GPH70 * C.L_PER_GAL).toFixed(1)} L/h, POH section IV, 2500 rpm, leaned), with no reserve kept. The POH also allows 1 gal for start, taxi and take-off.</p>
         </form>
       </section>
       <section class="card" data-wb-out></section>
@@ -251,6 +255,8 @@ export const wb = {
         <div class="stat-row"><div><span class="muted">Take-off weight</span><b>${Math.round(r.to.w)} lb</b><span class="muted small">${Math.round(kg(r.to.w))} kg</span></div><div><span class="muted">Take-off CG</span><b>${r.to.cg.toFixed(2)} in</b><span class="muted small">limits ${C.WB.fwdLimit(r.to.w).toFixed(1)}–18.5</span></div></div>
         <div class="stat-row"><div><span class="muted">Landing weight</span><b>${Math.round(r.land.w)} lb</b></div><div><span class="muted">Landing CG</span><b>${r.land.cg.toFixed(2)} in</b></div></div>
         <dl class="kv"><dt>Still available to 1800 lb</dt><dd class="${r.payloadLeftLb < 0 ? 'neg' : ''}">${Math.round(r.payloadLeftLb)} lb (${Math.round(kg(r.payloadLeftLb))} kg)</dd>
+        <dt>Endurance at 70% power</dt><dd><b>${endur(n('fuelL'))}</b> <span class="muted small">to dry tanks</span></dd>
+        <dt>Flying time to reach landing fuel</dt><dd>${endur(n('fuelL') - n('landFuelL'))}</dd>
         <dt>Most fuel with this load</dt><dd><b>${Math.floor(r.maxFuelL)} L</b> (${(r.maxFuelL / C.L_PER_GAL).toFixed(1)} gal)</dd></dl>
         <div class="table-wrap"><table class="table"><thead><tr><th>Item</th><th>lb</th><th>Arm</th><th>Mom/1000</th></tr></thead><tbody>${r.items.filter(i => i.lb).map(i => `<tr><td>${i.label}</td><td>${i.lb.toFixed(1)}</td><td>${i.arm.toFixed(1)}</td><td>${(i.mom / 1000).toFixed(2)}</td></tr>`).join('')}<tr class="tot"><td>Take-off</td><td>${r.to.w.toFixed(1)}</td><td>${r.to.cg.toFixed(2)}</td><td>${(r.to.m / 1000).toFixed(2)}</td></tr></tbody></table></div>`;
       root.querySelector('[data-wb-chart]').innerHTML = envelopeSVG(r);
