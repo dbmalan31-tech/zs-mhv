@@ -366,6 +366,7 @@ code { font-size: .85em; background: var(--surface-2); border: 1px solid var(--l
 .table tr.tot td { font-weight: 750; border-top: 2px solid var(--line); }
 .block { display: block; font-weight: 400; }
 .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.fuel-end { display: block; margin-top: 4px; font-weight: 500; }
 .tank-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .tank-btns .btn { flex-direction: column; gap: 1px; padding: 6px 4px; height: auto; line-height: 1.2; }
 .tank-btns .btn b { font-size: 12px; white-space: nowrap; }

@@ -225,8 +225,8 @@ export const wb = {
           <label>Seat position<select name="seat"><option value="aft" ${v.seat === 'aft' ? 'selected' : ''}>Aft</option><option value="fwd" ${v.seat === 'fwd' ? 'selected' : ''}>Forward</option></select></label></div>
           <label>Rear seat (kg)<input type="number" name="rearKg" inputmode="decimal" step="0.5" min="0" value="${v.rearKg}"></label>
           <label data-bag>Baggage (kg)<input type="number" name="bagKg" inputmode="decimal" step="0.5" min="0" max="45" value="${v.bagKg}"></label>
-          <div class="two"><label>Fuel at take-off (litres)<input type="number" name="fuelL" inputmode="decimal" step="1" min="0" max="151" value="${v.fuelL}"></label>
-          <label>Fuel at landing (litres)<input type="number" name="landFuelL" inputmode="decimal" step="1" min="0" value="${v.landFuelL}"></label></div>
+          <div class="two"><label>Fuel at take-off (litres)<input type="number" name="fuelL" inputmode="decimal" step="1" min="0" max="151" value="${v.fuelL}"><span class="muted small fuel-end" data-end="fuelL"></span></label>
+          <label>Fuel at landing (litres)<input type="number" name="landFuelL" inputmode="decimal" step="1" min="0" value="${v.landFuelL}"><span class="muted small fuel-end" data-end="landFuelL"></span></label></div>
           <div class="tank-btns">${TANKS.map(([l, L]) => `<button type="button" class="btn small" data-fuel="${L}"><b>${l} · ${L} L</b><span>${endur(L)} at 70%</span></button>`).join('')}</div>
           <p class="muted small">Weigh people with parachutes on. 40 US gal (151 L) usable, 6 lb per gal. Endurance is the usable fuel at 70% power, ${GPH70} US gal/h (${(GPH70 * C.L_PER_GAL).toFixed(1)} L/h, POH section IV, 2500 rpm, leaned), with no reserve kept. The POH also allows 1 gal for start, taxi and take-off.</p>
         </form>
@@ -249,6 +249,7 @@ export const wb = {
       if (cat === 'normal' && n('bagKg') * C.LB > 100.5) probs.push('Baggage over the 100 lb (45 kg) limit');
       if (n('fuelL') > 151.5) probs.push('More fuel than the tanks hold (151 L)');
       const ok = !probs.length;
+      root.querySelectorAll('[data-end]').forEach(el => { el.textContent = `${endur(n(el.dataset.end))} at 70% power`; });
       root.querySelector('[data-wb-out]').innerHTML = `
         <div class="wb-verdict ${ok ? 'ok' : 'bad'}">${icon(ok ? 'check' : 'alert')}<div><b>${ok ? 'Within limits' : 'Outside limits'}</b><span>${cat === 'aero' ? 'Aerobatic' : 'Normal'} category</span></div></div>
         ${probs.length ? `<ul class="wb-probs">${probs.map(p => `<li>${h(p)}</li>`).join('')}</ul>` : ''}
