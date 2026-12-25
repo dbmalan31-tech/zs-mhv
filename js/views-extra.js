@@ -268,13 +268,13 @@ export const wb = {
   }
 };
 function envelopeSVG(r) {
-  const W = 340, H = 230, L = 40, R = 10, T = 10, B = 30;
-  const x = cg => L + (cg - 10.5) / (19.5 - 10.5) * (W - L - R), y = w => T + (1850 - w) / (1850 - 1250) * (H - T - B);
+  const W = 340, H = 260, L = 40, R = 10, T = 10, B = 30;
+  const x = cg => L + (cg - 10.5) / (19.5 - 10.5) * (W - L - R), y = w => T + (2000 - w) / (2000 - 1250) * (H - T - B);
   const env = [[11.5, 1300], [11.5, 1550], [13.5, 1800], [18.5, 1800], [18.5, 1300]].map(([c, w]) => `${x(c).toFixed(1)},${y(w).toFixed(1)}`).join(' ');
   const grid = [];
   for (let c = 11; c <= 19; c++) grid.push(`<line x1="${x(c)}" x2="${x(c)}" y1="${T}" y2="${H - B}" class="g"/><text x="${x(c)}" y="${H - B + 14}" text-anchor="middle">${c}</text>`);
-  for (let w = 1300; w <= 1800; w += 100) grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(w)}" y2="${y(w)}" class="g"/><text x="${L - 4}" y="${y(w) + 3}" text-anchor="end">${w}</text>`);
-  const pt = (p, cls, lbl) => `<circle cx="${x(Math.max(10.6, Math.min(19.4, p.cg)))}" cy="${y(Math.max(1260, Math.min(1845, p.w)))}" r="5.5" class="${cls}"/><text x="${x(Math.max(10.6, Math.min(19.4, p.cg))) + 8}" y="${y(Math.max(1260, Math.min(1845, p.w))) + 4}" class="lbl">${lbl}</text>`;
+  for (let w = 1300; w <= 2000; w += 100) grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(w)}" y2="${y(w)}" class="g"/><text x="${L - 4}" y="${y(w) + 3}" text-anchor="end">${w}</text>`);
+  const pt = (p, cls, lbl) => `<circle cx="${x(Math.max(10.6, Math.min(19.4, p.cg)))}" cy="${y(Math.max(1260, Math.min(1995, p.w)))}" r="5.5" class="${cls}"/><text x="${x(Math.max(10.6, Math.min(19.4, p.cg))) + 8}" y="${y(Math.max(1260, Math.min(1995, p.w))) + 4}" class="lbl">${lbl}</text>`;
   return `<svg class="env" viewBox="0 0 ${W} ${H}" role="img" aria-label="CG envelope with take-off and landing points">${grid.join('')}
     <polygon points="${env}" class="envp"/>
     <line x1="${x(r.to.cg)}" y1="${y(r.to.w)}" x2="${x(r.land.cg)}" y2="${y(r.land.w)}" class="path"/>
