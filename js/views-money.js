@@ -703,12 +703,12 @@ function planSection(s) {
     ${er && er.perHour ? `<section class="card">
       <header class="card-head"><h3>Engine overhaul reserve</h3><a class="link" href="#/running">Cost per hour ${icon('chevron')}</a></header>
       <div class="stat-row">
-        <div><span class="muted">Used since overhaul</span><b>${moneyShort(er.shouldHave)}</b><span class="muted small">${er.smoh.toFixed(0)} h × ${moneyShort(er.perHour)}/h</span></div>
-        <div><span class="muted">Flying fund now</span><b class="${er.flyingFund < er.shouldHave ? 'neg' : 'pos'}">${moneyShort(er.flyingFund)}</b></div>
         <div><span class="muted">Overhaul</span><b>${moneyShort(er.cost)}</b><span class="muted small">at ${er.tbo} h${er.dueDate ? ' · ~' + new Date(er.dueDate).getFullYear() : ''}</span></div>
+        <div><span class="muted">Hours left</span><b>${Math.round(er.left).toLocaleString('en-ZA')} h</b><span class="muted small">${er.smoh.toFixed(0)} h since overhaul</span></div>
+        <div><span class="muted">Reserve per hour</span><b>${moneyShort(er.perHour)}</b><span class="muted small">${moneyShort(er.cost)} ÷ ${Math.round(er.hours).toLocaleString('en-ZA')} h</span></div>
       </div>
       ${progress(er.cost ? Math.min(100, er.smoh / er.tbo * 100) : 0, 'warn')}
-      <p class="muted small">The engine has used ${Math.round(er.smoh / er.tbo * 100)}% of its ${er.tbo} h life. The hourly rate puts ${moneyShort(er.perHour)} aside for every hour flown. ${er.flyingFund < er.shouldHave ? `The flying fund holds ${moneyShort(er.shouldHave - er.flyingFund)} less than the engine has used so far, partly hours flown before the reserve was charged.` : 'The flying fund covers what the engine has used so far.'}</p>
+      <p class="muted small">The engine has used ${Math.round(er.smoh / er.tbo * 100)}% of its ${er.tbo} h life. The overhaul cost is spread over the ${Math.round(er.hours).toLocaleString('en-ZA')} hours it has left, so the hourly rate puts ${moneyShort(er.perHour)} aside for every hour flown from now. The flying fund holds ${moneyShort(er.flyingFund)}.</p>
     </section>` : ''}`;
 }
 

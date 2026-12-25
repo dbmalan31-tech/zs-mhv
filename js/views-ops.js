@@ -191,7 +191,7 @@ export const running = {
         <dl class="kv">
           <dt>Fuel <span class="muted small block">${n2(r.fuelBurnLph)} L/h × avgas ${vatBoth(r.avgasPerL, r.avgasVat, { dec: 2 })} per litre</span></dt><dd>${money(rc.fuel, { dec: 0 })}</dd>
           <dt>Oil top-ups <span class="muted small block">${n2(r.oilLph)} L/h × oil ${vatBoth(r.oilPerL, r.oilVat, { dec: 2 })} per litre</span></dt><dd>${money(rc.oil, { dec: 0 })}</dd>
-          ${rc.reserves.map(x => `<dt>${h(x.name)} <span class="muted small block">${vatBoth(x.cost, x.vatMode)} ÷ ${n2(x.intervalHours).toLocaleString('en-ZA')} h</span></dt><dd>${money(x.perHour, { dec: 0 })}</dd>`).join('')}
+          ${rc.reserves.map(x => `<dt>${h(x.name)} <span class="muted small block">${vatBoth(x.cost, x.vatMode)} ÷ ${Math.round(x.hours).toLocaleString('en-ZA')} h${x.id === 'res-engine' && x.hours !== n2(x.intervalHours) ? ' left on the engine' : ''}</span></dt><dd>${money(x.perHour, { dec: 0 })}</dd>`).join('')}
           <dt class="total">Running cost per hour</dt><dd class="total">${money(rc.direct, { dec: 0 })}</dd>
           <dt>+ Maintenance plan <span class="muted small block">${moneyShort(rc.maintYear)} a year ÷ ${rc.hpy} h</span></dt><dd>${money(rc.maintPerHour, { dec: 0 })}</dd>
           <dt>+ Fixed costs <span class="muted small block">insurance, hangar etc. ${moneyShort(rc.fixedYear)} a year ÷ ${rc.hpy} h</span></dt><dd>${money(rc.fixedPerHour, { dec: 0 })}</dd>

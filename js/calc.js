@@ -334,11 +334,18 @@ export function fundProjection(s) {
 
 // The engine overhaul is paid from an hourly reserve: what should be set aside by now (hours since
 // overhaul × reserve per hour) against what the flying fund actually holds.
+// The engine reserve is spread over the hours the engine has left (TBO − hours since overhaul),
+// not over the full TBO; any other reserve is spread over its own interval.
+export function reserveHours(s, x) {
+  if (x.id === 'res-engine') { const e = engineStatus(s); if (e.tbo > 0 && e.left > 0) return e.left; }
+  return Number(x.intervalHours) || 0;
+}
 export function engineReserve(s) {
   const r = (s.running.reserves || []).find(x => x.id === 'res-engine'), eng = engineStatus(s);
   if (!r) return null;
-  const perHour = (Number(r.intervalHours) || 0) > 0 ? eff(s, r.cost, r.vatMode) / Number(r.intervalHours) : 0;
-  return { perHour, cost: eff(s, r.cost, r.vatMode), smoh: eng.smoh, tbo: eng.tbo, shouldHave: perHour * eng.smoh, flyingFund: balances(s).flying, dueDate: eng.dueDate };
+  const hrs = reserveHours(s, r), cost = eff(s, r.cost, r.vatMode);
+  const perHour = hrs > 0 ? cost / hrs : 0;
+  return { perHour, cost, hours: hrs, left: eng.left, smoh: eng.smoh, tbo: eng.tbo, flyingFund: balances(s).flying, dueDate: eng.dueDate };
 }
 
 // ---------- Snag list (defects, over-g, hard landings) ----------
@@ -550,7 +557,7 @@ export function runningCost(s) {
   const r = s.running, hpy = Number(r.hoursPerYear) || 0;
   const fuel = (Number(r.fuelBurnLph) || 0) * eff(s, r.avgasPerL, r.avgasVat);
   const oil = (Number(r.oilLph) || 0) * eff(s, r.oilPerL, r.oilVat);
-  const reserves = r.reserves.map(x => ({ ...x, perHour: (Number(x.intervalHours) || 0) > 0 ? eff(s, x.cost, x.vatMode) / Number(x.intervalHours) : 0 }));
+  const reserves = r.reserves.map(x => ({ ...x, hours: reserveHours(s, x), perHour: reserveHours(s, x) > 0 ? eff(s, x.cost, x.vatMode) / reserveHours(s, x) : 0 }));
   const direct = fuel + oil + sum(reserves, x => x.perHour);
   const plan = maintenancePlan(s);
   const maintYear = plan.avgYear;

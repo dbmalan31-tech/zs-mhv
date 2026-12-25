@@ -1,7 +1,7 @@
 // Seed data from ZS-MHV_Maintenance_Forecast_2027-2031.pdf (prepared 20 Dec 2026).
 // Costs are ZAR incl. VAT at December 2026 prices. M01 (correct AFM) is left out: already verified.
 // dateBasis: FACT = from logbooks, ASSUM = assumed.  costBasis: INPUT = partners' figure, EST = estimate.
-export const FORECAST_VERSION = 6;
+export const FORECAST_VERSION = 7;
 export const PRICE_DATE = '2026-12';
 
 // Each maintenance item is a repeating TASK. It falls due after everyMonths, or everyHours of flying,
@@ -33,7 +33,7 @@ export function forecastItems() {
     task('prop', 'Propeller overhaul: Hartzell HC-C2YR-4CF', 'Overhaul', 85000, { everyMonths: 72, everyHours: 1000, lastDone: '2024-07-01', doneTT: 1551.1, baseHours: 46, baseDate: '2025-11-30', notes: 'Aerobatic limit 1 000 h or 72 months. 46 h since overhaul at Nov 2025.' }),
     task('mag', 'Magneto overhaul: 2 × Slick 4371', 'Overhaul', 30000, { everyMonths: 96, lastDone: '2022-07-01', notes: '8 years (modelled); no engine overhaul to pair with' }),
     task('gov', 'Governor overhaul: Woodward', 'Overhaul', 30000, { dateBasis: 'FACT', everyMonths: 72, lastDone: '2025-11-01', notes: '6 years from the November 2025 overhaul' }),
-    task('engine', 'Engine overhaul: Lycoming AEIO-360-H1A', 'Overhaul', 700000, { everyHours: 1600, lastDone: '2018-01-01', doneTT: 1407.6, baseHours: 189.5, baseDate: '2025-11-30', reserve: true,
+    task('engine', 'Engine overhaul: Lycoming AEIO-360-H1A', 'Overhaul', 700000, { vatMode: 'incl', everyHours: 1600, lastDone: '2018-01-01', doneTT: 1407.6, baseHours: 189.5, baseDate: '2025-11-30', reserve: true,
       notes: '1 600 h under a CMP. Paid from the engine reserve in the hourly rate. Without a CMP the 12-year limit makes it due in 2030.' })
   ];
 }
@@ -50,7 +50,7 @@ export function runningDefaults() {
     inflationPct: 6,
     pricesUpdated: '2026-12-20',
     reserves: [
-      { id: 'res-engine', name: 'Engine overhaul (Lycoming AEIO-360-H1A)', cost: 700000, intervalHours: 1600, vatMode: 'excl', note: '1 600 h TBO under a CMP' }
+      { id: 'res-engine', name: 'Engine overhaul (Lycoming AEIO-360-H1A)', cost: 700000, intervalHours: 1600, vatMode: 'incl', note: '1 600 h TBO under a CMP; spread over the hours left on the engine' }
     ],
     maintenanceReserve: 0     // money already set aside for the schedule
   };

@@ -224,6 +224,11 @@ async function migrateForecast() {
   for (const t of state.maintenance) if (!t.vatMode) t.vatMode = 'excl';
   for (const x of state.running.reserves || []) if (x.id === 'res-engine' && !x.vatMode) x.vatMode = 'excl';
   for (const g of state.goals) if (g.name === 'Transponder replacement' && !g.vatMode) g.vatMode = 'excl';
+  // v7: the R700,000 engine overhaul figure includes VAT
+  if (v >= 4) {
+    for (const x of state.running.reserves || []) if (x.id === 'res-engine' && Number(x.cost) === 700000 && x.vatMode === 'excl') x.vatMode = 'incl';
+    for (const t of state.maintenance) if (t.id === 'mnt-engine' && Number(t.cost) === 700000 && t.vatMode === 'excl') t.vatMode = 'incl';
+  }
   if (v >= 2) { state.forecastVersion = FORECAST_VERSION; await save({ quiet: true }); return; }
   await migrateOld(v);
 }
