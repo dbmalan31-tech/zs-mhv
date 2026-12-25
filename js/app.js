@@ -6,18 +6,19 @@ import * as S from './views-settings.js';
 import * as O from './views-ops.js';
 import * as X from './views-extra.js';
 import { convert_ } from './views-convert.js';
+import { activity } from './views-activity.js';
 import { docStatus, openSnags } from './calc.js';
 import { initSync, onSyncStatus, syncNow, syncStatus } from './sync.js';
 
 const routes = {
-  home: M.home, expenses: M.expenses, account: M.account, flights: M.flights, budget: M.budget, goals: M.goals, loan: M.loan, maintenance: O.maintenance, running: O.running,
+  home: M.home, expenses: M.expenses, account: M.account, flights: M.flights, statements: M.statements, budget: M.budget, goals: M.goals, loan: M.loan, maintenance: O.maintenance, running: O.running,
   documents: D.documents, files: D.files, reference: D.reference, more: S.more, settings: S.settings,
-  snags: X.snags, bookings: X.bookings, wb: X.wb, convert: convert_
+  snags: X.snags, bookings: X.bookings, wb: X.wb, convert: convert_, activity
 };
 
 // Sidebar (desktop) and tab bar (phone)
 const NAV = [
-  ['home', 'home', 'Overview'], ['flights', 'plane', 'Flying hours'], ['bookings', 'clock', 'Bookings'], ['snags', 'alert', 'Snag list'], ['wb', 'gauge', 'Weight & balance'], ['convert', 'swap', 'Converter'], ['expenses', 'receipt', 'Expenses'], ['account', 'wallet', 'Account'],
+  ['home', 'home', 'Overview'], ['flights', 'plane', 'Flying hours'], ['statements', 'receipt', 'Statements'], ['bookings', 'clock', 'Bookings'], ['snags', 'alert', 'Snag list'], ['wb', 'gauge', 'Weight & balance'], ['convert', 'swap', 'Converter'], ['expenses', 'receipt', 'Expenses'], ['account', 'wallet', 'Account'],
   ['budget', 'chart', 'Budget'], ['goals', 'target', 'Savings & future'], ['maintenance', 'wrench', 'Maintenance plan'], ['running', 'gauge', 'Cost per hour'], ['loan', 'bank', 'Loans'],
   ['documents', 'doc', 'Documents'], ['files', 'folder', 'All files'], ['reference', 'book', 'Quick reference'], ['settings', 'gear', 'Settings']
 ];

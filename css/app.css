@@ -650,3 +650,13 @@ body.route-home .topbar .btn { background: rgba(255,255,255,.12); color: #fff; b
 body.route-home .topbar .icon-btn, body.route-home .topbar .sync-pill { color: rgba(255,255,255,.85); }
 body.route-home .topbar .icon-btn:hover { background: rgba(255,255,255,.12); color: #fff; }
 .brand-mark img { width: 100%; height: 100%; display: block; }
+
+/* statements, phones, recent changes */
+.stm-month { display: flex; align-items: center; gap: 8px; }
+.stm-month input { flex: 0 1 180px; }
+.stm-nudge { text-decoration: none; color: inherit; }
+.stm-card .form-actions { margin-top: 10px; }
+.phone-when, .act-who { display: flex; flex-direction: column; align-items: flex-end; text-align: right; white-space: nowrap; }
+.act-who b { font-size: 13px; }
+.act-ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--surface-2, rgba(27,36,72,.07)); flex: none; }
+.act-list .row { gap: 10px; }

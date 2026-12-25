@@ -1,7 +1,7 @@
 // Free sync between the partners' phones through a Google Apps Script in one partner's Google account.
 // Every phone keeps a full offline copy. Changes are merged record by record (newest edit wins),
 // and slips/documents are copied to and from a Google Drive folder.
-import { state, replaceState, save, onChange, COLLECTIONS, SINGLES, isPristine } from './store.js';
+import { state, replaceState, save, onChange, COLLECTIONS, SINGLES, isPristine, deviceId, pref } from './store.js';
 import { fileAll, filePut, fileDel, kvGet, kvSet } from './db.js';
 
 const listeners = new Set();
@@ -100,6 +100,24 @@ function driveName(f) {
   return clean(f.name);
 }
 
+// ---------- phones that sync ----------
+// Each phone keeps one record in the shared 'devices' list: whose phone it is and when it last synced.
+// It travels like any other record, so the sync script needs no change.
+export function deviceModel() {
+  const ua = navigator.userAgent, app = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const kind = /iPad|Macintosh/.test(ua) && navigator.maxTouchPoints > 1 ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows PC' : 'Computer';
+  const browser = /Edg\//.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /FxiOS|Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : '';
+  return app ? `${kind} · Home Screen app` : `${kind}${browser ? ' · ' + browser : ''}`;
+}
+async function checkIn() {
+  const id = deviceId(), me = pref('me'), partnerId = state.partners.some(p => p.id === me) ? me : '';
+  const rec = state.devices.find(d => d.id === id) || (state.devices.push({ id }), state.devices[state.devices.length - 1]);
+  const before = { ...rec };
+  Object.assign(rec, { partnerId, model: deviceModel(), lastSync: Date.now(), firstSeen: rec.firstSeen || Date.now() });
+  await save({ quiet: true });
+  return async () => { const r = state.devices.find(d => d.id === id); if (!r) return; if (before.lastSync) Object.assign(r, before); else state.devices = state.devices.filter(d => d.id !== id); await save({ quiet: true }); };
+}
+
 // ---------- sync ----------
 let running = false, again = false;
 export async function syncNow() {
@@ -109,7 +127,9 @@ export async function syncNow() {
   if (running) { again = true; return; }
   running = true; again = false;
   setStatus('syncing', 'Syncing…', { lastSync: cfg.lastSync });
+  let undoCheckIn = null;
   try {
+    undoCheckIn = await checkIn();
     let files = await fileAll();
     const prevSynced = new Set((await kvGet('syncedFiles')) || []);
     const localIds = new Set(files.map(f => f.id));
@@ -150,6 +170,7 @@ export async function syncNow() {
     setStatus('ok', 'Synced', { lastSync: cfg.lastSync, filesChanged: downs.length > 0 });
   } catch (e) {
     console.warn('sync failed', e);
+    if (undoCheckIn) await undoCheckIn().catch(() => {});
     cfg.lastError = e.message; await setConfig(cfg);
     setStatus('error', e.message, { lastSync: cfg.lastSync });
   } finally {

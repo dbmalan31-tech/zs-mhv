@@ -3,6 +3,7 @@ import { getConfig, connect, disconnect, syncNow, makeCode, readCode, syncStatus
 import { fileAll, filePut, fileClear } from './db.js';
 import { h, toast, openModal, confirmBox, formData, icon, fileSize } from './ui.js';
 import * as C from './calc.js';
+import { phonesHTML, bindPhones } from './views-activity.js';
 
 export const more = {
   title: 'More',
@@ -10,6 +11,7 @@ export const more = {
     const item = (href, ic, title, sub) => `<li><a class="row" href="${href}">${icon(ic)}<span class="grow"><b>${title}</b><span class="muted small">${sub}</span></span>${icon('chevron')}</a></li>`;
     return `<ul class="list card flush menu">
       ${item('#/account', 'wallet', 'Account & contributions', 'Balance, partner payments, deposits')}
+      ${item('#/statements', 'receipt', 'Monthly statements', 'Extra hours each partner owes, ready to send')}
       ${item('#/documents', 'doc', 'Documents', 'Certificates, licences, expiry dates')}
       ${item('#/bookings', 'clock', 'Bookings', 'Reserve the aircraft, see who has it')}
       ${item('#/snags', 'alert', 'Snag list', 'Defects, over-g and hard landings')}
@@ -21,6 +23,7 @@ export const more = {
       ${item('#/running', 'gauge', 'Cost per flying hour', 'Fuel, oil, engine reserve, prices')}
       ${item('#/loan', 'bank', 'Loans', 'Add, edit and track each loan')}
       ${item('#/files', 'folder', 'All files', 'Every slip & document uploaded')}
+      ${item('#/activity', 'sync', 'Recent changes', 'Who changed what, and phones that sync')}
       ${item('#/settings', 'gear', 'Settings & backup', 'Partners, categories, contributions, backup')}
     </ul>`;
   },
@@ -276,10 +279,12 @@ async function syncSection() {
         <button class="btn danger ghost" data-disconnect>Disconnect this phone</button>
       </div>
       <p class="muted small">The sync code includes the secret phrase, so only send it to your partners.</p>
-    </section>`;
+    </section>
+    ${phonesHTML()}`;
 }
 
 function mountSync(root, rerender) {
+  bindPhones(root);
   const run = async (url, key, btn) => {
     btn.disabled = true; const old = btn.innerHTML; btn.innerHTML = '<span class="spinner"></span><span>Connecting…</span>';
     try { await connect(url, key); toast('Sync connected', 'good'); rerender(); }

@@ -1,9 +1,9 @@
 // Offline support: every file the app needs (including the slip-reading engine) is cached on first visit.
-const VERSION = 'mhv-v44';
+const VERSION = 'mhv-v45';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/store.js', 'js/calc.js', 'js/ui.js', 'js/ocr.js',
-  'js/views-money.js', 'js/sync.js', 'js/poh.js', 'js/part91.js', 'js/forecast.js', 'js/maint.js', 'js/views-ops.js', 'js/views-docs.js', 'js/views-settings.js', 'js/views-extra.js', 'js/charts.js', 'js/views-convert.js', 'js/geo.js', 'js/banner.js',
+  'js/views-money.js', 'js/sync.js', 'js/poh.js', 'js/part91.js', 'js/forecast.js', 'js/maint.js', 'js/views-ops.js', 'js/views-docs.js', 'js/views-settings.js', 'js/views-extra.js', 'js/charts.js', 'js/views-convert.js', 'js/geo.js', 'js/banner.js', 'js/views-activity.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'vendor/tesseract/tesseract.min.js', 'vendor/tesseract/worker.min.js',
   'vendor/tesseract/tesseract-core-simd-lstm.wasm.js', 'vendor/tesseract/tesseract-core-lstm.wasm.js',

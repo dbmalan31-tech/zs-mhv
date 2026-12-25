@@ -74,7 +74,7 @@ function defaults() {
     partners, categories, budget, goals, documents: applyPart91(documents), refs, docsVersion: PART91_VERSION,
     expenses: [], deposits: [], flights: [], tach: [],
     loan: { lender: '', principal: 0, rate: 11.75, monthlyPayment: 0, startDate: t, balanceOverride: null, balanceOverrideDate: '' },
-    loans: [], loanPayments: [], snags: [], bookings: [], tombstones: {},
+    loans: [], loanPayments: [], snags: [], bookings: [], devices: [], tombstones: {},
     maintenance: forecastItems(), running: runningDefaults()
   };
   // stable ids so two freshly set-up phones don't duplicate the starter lists when they first sync
@@ -90,27 +90,32 @@ export const onChange = fn => listeners.add(fn);
 // ---- change tracking for sync ----
 // Every record in these lists carries _u (last-changed time). Deleting a record leaves a tombstone,
 // so a deletion on one phone also removes it on the others.
-export const COLLECTIONS = ['partners', 'categories', 'budget', 'goals', 'documents', 'refs', 'expenses', 'deposits', 'flights', 'loans', 'loanPayments', 'maintenance', 'tach', 'snags', 'bookings'];
+export const COLLECTIONS = ['partners', 'categories', 'budget', 'goals', 'documents', 'refs', 'expenses', 'deposits', 'flights', 'loans', 'loanPayments', 'maintenance', 'tach', 'snags', 'bookings', 'devices'];
 export const SINGLES = ['settings', 'loan', 'running'];
 const snap = new Map();
-const body = r => { const { _u, ...rest } = r; return JSON.stringify(rest); };
+// _by (partner set on this phone) and _dev (this phone's id) say who made the last change
+const body = r => { const { _u, _by, _dev, ...rest } = r; return JSON.stringify(rest); };
+export const deviceId = () => { let d = localStorage.getItem('mhv-device'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('mhv-device', d); } return d; };
+const who = () => { const me = localStorage.getItem('mhv-me'); return state.partners?.some(p => p.id === me) ? me : ''; };
 
 export function snapshot() {
   snap.clear();
+  for (const c of COLLECTIONS) state[c] ||= [];
   for (const c of COLLECTIONS) for (const r of state[c]) snap.set(c + ':' + r.id, body(r));
   for (const k of SINGLES) snap.set('$' + k, body(state[k]));
 }
 
 function stamp() {
-  const now = Date.now(), seen = new Set();
+  const now = Date.now(), seen = new Set(), by = who(), dev = deviceId();
+  const mark = r => { r._u = now; r._by = by; r._dev = dev; };
   for (const c of COLLECTIONS) for (const r of state[c]) {
     const k = c + ':' + r.id, b = body(r);
     seen.add(k);
-    if (snap.get(k) !== b) { r._u = now; snap.set(k, b); delete state.tombstones[r.id]; }
+    if (snap.get(k) !== b) { mark(r); snap.set(k, b); delete state.tombstones[r.id]; }
   }
   for (const k of SINGLES) {
     const b = body(state[k]);
-    if (snap.get('$' + k) !== b) { state[k]._u = now; snap.set('$' + k, b); }
+    if (snap.get('$' + k) !== b) { mark(state[k]); snap.set('$' + k, b); }
   }
   for (const k of [...snap.keys()]) if (!k.startsWith('$') && !seen.has(k)) { state.tombstones[k.split(':')[1]] = now; snap.delete(k); }
 }

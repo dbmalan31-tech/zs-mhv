@@ -42,6 +42,7 @@ export const home = {
       <ul class="list compact">${warns.map(w => `<li><a href="${w.href}" class="row"><span class="dot ${w.level === 'bad' ? 'expired' : 'soon'}"></span><span class="grow"><b>${h(w.title)}</b><span class="muted small">${w.kind === 'doc' ? 'Document' : w.kind === 'snag' ? 'Snag list' : w.kind === 'hours' ? 'Maintenance · hours' : 'Maintenance · date'}</span></span><span class="chip ${w.level === 'bad' ? 'expired' : 'soon'}">${h(w.detail)}</span></a></li>`).join('')}</ul>
     </section>` : `<div class="notice ok warn-ok">${icon('check')}<div>All documents and maintenance are within their limits.</div></div>`}
 
+    ${statementNudgeHTML(s)}
     <div class="quick">
       <button class="quick-btn primary" data-act="home-flight">${icon('plane')}<span>Log flight</span></button>
       <button class="quick-btn" data-act="scan">${icon('scan')}<span>Scan slip</span></button>
@@ -443,7 +444,7 @@ const me = () => { const id = pref('me'); return state.partners.some(p => p.id =
 
 export const flights = {
   title: 'Flying hours',
-  action: `<a class="btn" href="#/bookings">${icon('clock')}<span>Bookings</span></a><button class="btn primary" data-act="add-flight">${icon('plus')}<span>Log flight</span></button>`,
+  action: `<a class="btn" href="#/statements">${icon('receipt')}<span>Statements</span></a><a class="btn" href="#/bookings">${icon('clock')}<span>Bookings</span></a><button class="btn primary" data-act="add-flight">${icon('plus')}<span>Log flight</span></button>`,
   render() {
     const s = state, my = me();
     const who = fl.who && s.partners.some(p => p.id === fl.who) ? fl.who : (my || s.partners[0]?.id);
@@ -1021,3 +1022,98 @@ function loanPayForm(existing, loanId) {
     state.loanPayments = state.loanPayments.filter(x => x.id !== p.id); await save(); close();
   });
 }
+
+// ======================================================= MONTHLY STATEMENTS
+// One statement per partner per month: the first covered hour(s) are paid by the monthly flying
+// contribution; every hour flown over that is charged at the extra-hour rate for that month.
+const stm = { month: '' };
+const shiftMonth = (key, n) => { let [y, m] = key.split('-').map(Number); m += n; while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; } return `${y}-${String(m).padStart(2, '0')}`; };
+const hrs = n => `${Number(n).toFixed(1)} h`;
+export function statementRows(s, key) {
+  const covered = Number(s.settings.coveredHoursPerMonth) || 0, rate = C.rateFor(s, key);
+  return C.flightSummary(s, key).map(r => {
+    const flights = s.flights.filter(f => f.partnerId === r.partner.id && monthKey(f.date) === key).sort((a, b) => a.date.localeCompare(b.date));
+    const due = Math.max(0, Math.round((r.owed - r.extraPaid) * 100) / 100);
+    return { ...r, flights, covered, rate, due, status: !r.extra ? 'none' : due > 0 ? 'due' : 'paid' };
+  });
+}
+function statementText(r, key) {
+  const lines = [`ZS-MHV flying statement: ${fmtMonth(key)}`, `${r.partner.name}`, '',
+    `Hours flown: ${hrs(r.hours)} (${r.flights.length} flight${r.flights.length === 1 ? '' : 's'})`,
+    `Included in the monthly flying contribution: ${hrs(Math.min(r.hours, r.covered))}`,
+    `Extra hours: ${hrs(r.extra)} × ${moneyShort(r.rate)}/h = ${moneyShort(r.owed)}`];
+  if (r.extraPaid) lines.push(`Already paid: ${moneyShort(r.extraPaid)}`);
+  lines.push(r.extra ? (r.due > 0 ? `To pay: ${moneyShort(r.due)}` : 'Paid in full, thank you') : 'Nothing extra to pay this month');
+  if (r.due > 0) lines.push(`Payment reference: MHV ${r.partner.name} ${fmtDate(key + '-01', { month: 'short', year: 'numeric' })}`);
+  if (r.flights.length) { lines.push('', 'Flights:'); r.flights.forEach(f => lines.push(`• ${fmtDate(f.date, { day: 'numeric', month: 'short' })}  ${hrs(f.hours)}${f.route ? '  ' + f.route : ''}`)); }
+  return lines.join('\n');
+}
+function summaryText(rows, key) {
+  const lines = [`ZS-MHV flying statements: ${fmtMonth(key)}`, `First ${rows[0]?.covered ?? 1} h each month included; extra hours at ${moneyShort(rows[0]?.rate ?? 0)}/h`, ''];
+  rows.forEach(r => lines.push(`${r.partner.name}: ${hrs(r.hours)} flown, ${hrs(r.extra)} extra → ${r.extra ? (r.due > 0 ? `${moneyShort(r.due)} to pay` : 'paid') : 'nothing to pay'}`));
+  lines.push('', `Total to pay: ${moneyShort(rows.reduce((a, r) => a + r.due, 0))}`);
+  return lines.join('\n');
+}
+async function shareText(text, title) {
+  if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(text); toast('Statement copied: paste it into WhatsApp or an email', 'good'); }
+  catch { openModal(title, `<p class="muted small">Copy this text:</p><textarea rows="14" readonly>${h(text)}</textarea>`); }
+}
+export function statementNudgeHTML(s) {
+  if (new Date().getDate() > 15) return '';
+  const key = shiftMonth(monthKey(), -1), rows = statementRows(s, key).filter(r => r.due > 0);
+  if (!rows.length) return '';
+  return `<a class="notice warn stm-nudge" href="#/statements?m=${key}">${icon('receipt')}<div><b>${fmtMonth(key)} statements: ${moneyShort(rows.reduce((a, r) => a + r.due, 0))} for extra hours</b><br><span class="small">${rows.map(r => `${h(r.partner.name)} ${moneyShort(r.due)}`).join(' · ')}. Tap to send the statements.</span></div></a>`;
+}
+export const statements = {
+  title: 'Monthly statements',
+  render(params = {}) {
+    const s = state;
+    if (params.m && /^\d{4}-\d{2}$/.test(params.m)) stm.month = params.m;
+    const key = stm.month || shiftMonth(monthKey(), -1), rows = statementRows(s, key);
+    const tot = k => rows.reduce((a, r) => a + r[k], 0);
+    const chip = r => r.status === 'due' ? `<span class="chip expired">To pay ${moneyShort(r.due)}</span>` : r.status === 'paid' ? '<span class="chip ok">Paid</span>' : '<span class="chip">Nothing extra</span>';
+    return `
+    <div class="filters stm-month">
+      <button class="icon-btn" data-m="-1" aria-label="Previous month">${icon('back')}</button>
+      <input type="month" data-month value="${key}" aria-label="Month">
+      <button class="icon-btn flip" data-m="1" aria-label="Next month" ${key >= monthKey() ? 'disabled' : ''}>${icon('back')}</button>
+    </div>
+    <section class="card">
+      <header class="card-head"><h3>${fmtMonth(key)}</h3><button class="btn small" data-share-all>${icon('users')}<span>Share summary</span></button></header>
+      <div class="stat-row">
+        <div><span class="muted">Hours flown</span><b>${hrs(tot('hours'))}</b></div>
+        <div><span class="muted">Extra hours</span><b>${hrs(tot('extra'))}</b></div>
+        <div><span class="muted">Still to pay</span><b class="${tot('due') > 0 ? 'neg' : ''}">${moneyShort(tot('due'))}</b></div>
+      </div>
+      <p class="muted small">The first ${rows[0]?.covered ?? 1} h each partner flies in a month is included in the ${moneyShort(s.settings.flyingPerPartner)} monthly flying contribution. Every hour over that is charged at ${moneyShort(C.rateFor(s, key))} per hour (the rate for ${fmtMonth(key)}). ${key === monthKey() ? '<b>This month is not finished yet.</b>' : ''}</p>
+    </section>
+    <div class="grid">${rows.map(r => `
+      <section class="card stm-card">
+        <header class="card-head"><h3>${h(r.partner.name)}</h3>${chip(r)}</header>
+        <dl class="kv">
+          <dt>Hours flown <span class="muted small block">${r.flights.length} flight${r.flights.length === 1 ? '' : 's'}</span></dt><dd>${hrs(r.hours)}</dd>
+          <dt>Included in the monthly contribution</dt><dd>${hrs(Math.min(r.hours, r.covered))}</dd>
+          <dt>Extra hours <span class="muted small block">${hrs(r.extra)} × ${moneyShort(r.rate)}/h</span></dt><dd>${moneyShort(r.owed)}</dd>
+          ${r.extraPaid ? `<dt>Already paid</dt><dd class="pos">−${moneyShort(r.extraPaid)}</dd>` : ''}
+          <dt class="total">To pay</dt><dd class="total ${r.due > 0 ? 'neg' : ''}">${moneyShort(r.due)}</dd>
+        </dl>
+        ${r.flights.length ? `<details><summary class="link small">Flights</summary><ul class="list compact">${r.flights.map(f => `<li class="row"><span class="grow">${fmtDate(f.date, { day: 'numeric', month: 'short' })}${f.route ? ` <span class="muted small">${h(f.route)}</span>` : ''}</span><b>${hrs(f.hours)}</b></li>`).join('')}</ul></details>` : ''}
+        <div class="form-actions wrap">
+          <button class="btn small" data-share="${r.partner.id}">${icon('users')}<span>Send statement</span></button>
+          ${r.due > 0 ? `<button class="btn small primary" data-paid="${r.partner.id}">${icon('check')}<span>Mark paid</span></button>` : ''}
+        </div>
+      </section>`).join('')}
+    </div>`;
+  },
+  mount(root, rerender, params = {}) {
+    if (params.m) history.replaceState(null, '', '#/statements');
+    const key = () => stm.month || shiftMonth(monthKey(), -1);
+    root.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { stm.month = shiftMonth(key(), Number(b.dataset.m)); rerender(); });
+    root.querySelector('[data-month]').onchange = e => { if (e.target.value) { stm.month = e.target.value; rerender(); } };
+    const rows = () => statementRows(state, key());
+    root.querySelector('[data-share-all]').onclick = () => shareText(summaryText(rows(), key()), `ZS-MHV statements ${fmtMonth(key())}`);
+    root.querySelectorAll('[data-share]').forEach(b => b.onclick = () => { const r = rows().find(x => x.partner.id === b.dataset.share); shareText(statementText(r, key()), `ZS-MHV statement ${fmtMonth(key())}`); });
+    root.querySelectorAll('[data-paid]').forEach(b => b.onclick = () => { const r = rows().find(x => x.partner.id === b.dataset.paid); depositForm(null, { type: 'flying-extra', partnerId: r.partner.id, month: key(), ownership: 0, flying: r.due, note: `Extra flying hours ${fmtMonth(key())}` }); });
+  }
+};
