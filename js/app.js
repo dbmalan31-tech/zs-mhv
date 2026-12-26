@@ -18,7 +18,7 @@ const routes = {
 
 // Sidebar (desktop) and tab bar (phone)
 const NAV = [
-  ['home', 'home', 'Overview'], ['flights', 'plane', 'Flying hours'], ['statements', 'receipt', 'Statements'], ['bookings', 'clock', 'Bookings'], ['snags', 'alert', 'Snag list'], ['wb', 'gauge', 'Weight & balance'], ['convert', 'swap', 'Converter'], ['expenses', 'receipt', 'Expenses'], ['account', 'wallet', 'Account'],
+  ['home', 'home', 'Overview'], ['flights', 'plane', 'Flying hours'], ['statements', 'receipt', 'Statements'], ['bookings', 'clock', 'Bookings'], ['snags', 'alert', 'Snag list'], ['wb', 'wbenv', 'Weight & balance'], ['convert', 'swap', 'Converter'], ['expenses', 'receipt', 'Expenses'], ['account', 'wallet', 'Account'],
   ['budget', 'chart', 'Budget'], ['goals', 'target', 'Savings & future'], ['maintenance', 'wrench', 'Maintenance plan'], ['running', 'gauge', 'Cost per hour'], ['loan', 'bank', 'Loans'],
   ['documents', 'doc', 'Documents'], ['files', 'folder', 'All files'], ['reference', 'book', 'Quick reference'], ['settings', 'gear', 'Settings']
 ];

@@ -15,7 +15,7 @@ export const more = {
       ${item('#/documents', 'doc', 'Documents', 'Certificates, licences, expiry dates')}
       ${item('#/bookings', 'clock', 'Bookings', 'Reserve the aircraft, see who has it')}
       ${item('#/snags', 'alert', 'Snag list', 'Defects, over-g and hard landings')}
-      ${item('#/wb', 'gauge', 'Weight & balance', 'Loading and CG envelope check')}
+      ${item('#/wb', 'wbenv', 'Weight & balance', 'Loading and CG envelope check')}
       ${item('#/convert', 'swap', 'Converter', 'Units, GPS positions, density altitude, crosswind')}
       ${item('#/budget', 'chart', 'Monthly budget', 'Fixed costs, edit names & amounts')}
       ${item('#/goals', 'target', 'Savings & future costs', 'Medium-term savings & big expenses ahead')}
