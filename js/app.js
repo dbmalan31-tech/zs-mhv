@@ -7,11 +7,12 @@ import * as O from './views-ops.js';
 import * as X from './views-extra.js';
 import { convert_ } from './views-convert.js';
 import { activity } from './views-activity.js';
+import { exportView } from './views-export.js';
 import { docStatus, openSnags } from './calc.js';
 import { initSync, onSyncStatus, syncNow, syncStatus } from './sync.js';
 
 const routes = {
-  home: M.home, expenses: M.expenses, account: M.account, flights: M.flights, statements: M.statements, budget: M.budget, goals: M.goals, loan: M.loan, maintenance: O.maintenance, running: O.running,
+  home: M.home, expenses: M.expenses, account: M.account, flights: M.flights, statements: M.statements, export: exportView, budget: M.budget, goals: M.goals, loan: M.loan, maintenance: O.maintenance, running: O.running,
   documents: D.documents, files: D.files, reference: D.reference, more: S.more, settings: S.settings,
   snags: X.snags, bookings: X.bookings, wb: X.wb, convert: convert_, activity
 };

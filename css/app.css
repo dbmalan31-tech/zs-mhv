@@ -706,3 +706,34 @@ body.cockpit .view-reference .ref-card.folded .ref-fold h3 { font-size: 1.2rem; 
 .ref-fold { flex: 1 1 190px; }
 .ref-card .ref-actions { margin-left: auto; }
 .ref-card .page-ref { white-space: normal; }
+
+/* weight & balance figures editor */
+.env-head, .env-row { display: grid; grid-template-columns: 1fr 1fr 40px; gap: 8px; align-items: center; }
+.env-head { font-size: .78rem; font-weight: 700; color: var(--muted); }
+.env-row { padding: 3px 0; }
+.env-row input { min-width: 0; }
+.wb-preview { margin-top: 10px; }
+.wb-preview .env { max-width: 420px; }
+
+/* accounting export */
+.ex-inc { display: flex; flex-direction: column; gap: 4px; }
+.ex-formats .row { gap: 12px; text-align: left; width: 100%; }
+.ex-formats .row > .ic:first-child { width: 22px; height: 22px; color: var(--brand-2); flex: none; }
+.ex-formats .row > .ic:last-child { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.ex-formats .row .small { white-space: normal; }
+#print-root { display: none; }
+@media print {
+  html.printing body > *:not(#print-root) { display: none !important; }
+  html.printing #print-root { display: block; }
+  html.printing body { background: #fff; color: #000; }
+  .rpt { font: 10pt/1.35 -apple-system, "Segoe UI", Arial, sans-serif; color: #000; }
+  .rpt h1 { font-size: 16pt; margin: 0 0 2pt; } .rpt h2 { font-size: 12pt; margin: 14pt 0 4pt; border-bottom: 1px solid #999; padding-bottom: 2pt; }
+  .rpt p { margin: 0 0 6pt; color: #444; }
+  .rpt table { width: 100%; border-collapse: collapse; page-break-inside: auto; }
+  .rpt tr { page-break-inside: avoid; }
+  .rpt th, .rpt td { text-align: left; padding: 3pt 4pt; border-bottom: 0.5pt solid #ccc; vertical-align: top; }
+  .rpt th { background: #eee; font-weight: 700; }
+  .rpt .n { text-align: right; white-space: nowrap; } .rpt .dt { white-space: nowrap; }
+  .rpt .sum { width: 60%; } .rpt .sum .b td { font-weight: 700; } .rpt .sum .big td { font-size: 11pt; border-top: 1pt solid #000; }
+  @page { margin: 14mm; }
+}

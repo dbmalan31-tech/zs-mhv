@@ -172,7 +172,7 @@ export const expenses = {
     </div>
     <section class="card">
       <div class="row between"><div><span class="muted">${list.length} expense${list.length === 1 ? '' : 's'}</span><div class="big-num">${money(total)}</div><div class="muted small">incl VAT · ${money(total - vatTotal)} excl · VAT ${money(vatTotal)}${state.settings.vatRegistered ? ' (claimable)' : ''}</div></div>
-      <button class="btn ghost small" data-act="csv">${icon('download')}<span>Export CSV</span></button></div>
+      <a class="btn ghost small" href="#/export">${icon('download')}<span>Export</span></a></div>
       ${cats.length ? `<div class="stack-bar">${cats.map(([id, v]) => `<span style="width:${(v / total * 100).toFixed(2)}%;background:${cat(id)?.color || '#888'}" title="${h(cat(id)?.name)}"></span>`).join('')}</div>
       <ul class="legend">${cats.map(([id, v]) => `<li><span class="cat-dot" style="background:${cat(id)?.color || '#888'}"></span>${h(cat(id)?.name || 'Uncategorised')}<b>${moneyShort(v)}</b></li>`).join('')}</ul>` : ''}
     </section>
@@ -189,21 +189,9 @@ export const expenses = {
         else rerender();
       });
     });
-    root.querySelector('[data-act="csv"]')?.addEventListener('click', () => exportCSV());
   }
 };
 
-function exportCSV() {
-  const [from, to] = periodRange(ui.period);
-  const rows = [['Date', 'Vendor', 'Description', 'Category', 'Fund', 'Amount incl VAT', 'VAT', 'Amount excl VAT', 'Slips attached', 'Notes']];
-  state.expenses.filter(e => e.date >= from && e.date <= to && (!ui.cat || e.categoryId === ui.cat)).sort((a, b) => a.date.localeCompare(b.date))
-    .forEach(e => { const v = C.expenseSplit(state, e); rows.push([e.date, e.vendor, e.description, cat(e.categoryId)?.name || '', cat(e.categoryId)?.fund || '', v.incl.toFixed(2), v.vat.toFixed(2), v.excl.toFixed(2), (e.fileIds || []).length, e.notes || '']); });
-  const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-  a.download = `${state.settings.aircraft}-expenses-${ui.period}-${todayISO()}.csv`;
-  a.click();
-}
 
 // ---------- expense form (add / edit / scan) ----------
 export function expenseForm(existing, { scan } = {}) {
@@ -357,7 +345,7 @@ export function expenseForm(existing, { scan } = {}) {
 // ======================================================= ACCOUNT & CONTRIBUTIONS
 export const account = {
   title: 'Account & contributions',
-  action: `<button class="btn primary" data-act="record-month">${icon('users')}<span>Record this month</span></button><button class="btn" data-act="deposit">${icon('plus')}<span>Deposit</span></button>`,
+  action: `<button class="btn primary" data-act="record-month">${icon('users')}<span>Record this month</span></button><button class="btn" data-act="deposit">${icon('plus')}<span>Deposit</span></button><a class="btn" href="#/export">${icon('download')}<span>Export</span></a>`,
   render() {
     const s = state, b = C.balances(s), st = C.contributionStatus(s), per = C.partnerMonthly(s);
     const deps = s.deposits.slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 40);

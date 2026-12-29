@@ -22,6 +22,7 @@ export const more = {
       ${item('#/maintenance', 'wrench', 'Maintenance plan', '5-year forecast, what to save each month')}
       ${item('#/running', 'gauge', 'Cost per flying hour', 'Fuel, oil, engine reserve, prices')}
       ${item('#/loan', 'bank', 'Loans', 'Add, edit and track each loan')}
+      ${item('#/export', 'download', 'Accounting export', 'Money in and out as Excel, CSV, PDF or slips')}
       ${item('#/files', 'folder', 'All files', 'Every slip & document uploaded')}
       ${item('#/activity', 'sync', 'Recent changes', 'Who changed what, and phones that sync')}
       ${item('#/settings', 'gear', 'Settings & backup', 'Partners, categories, contributions, backup')}

@@ -210,10 +210,13 @@ const kg = lb => lb / C.LB;
 // POH section IV cruise performance: 70% power at 2500 rpm burns 9.1 US gal/h (8.9–9.3 across 2400–2600 rpm)
 const GPH70 = 9.1;
 const endur = L => { const m = Math.round(Math.max(0, L) / C.L_PER_GAL / GPH70 * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; };
-const TANKS = [['Full', 151], ['¾', 114], ['½', 76], ['¼', 38]];
+const tanks = cfg => { const full = cfg.fuelMaxGal * C.L_PER_GAL; return [['Full', 1], ['¾', .75], ['½', .5], ['¼', .25]].map(([l, f]) => [l, Math.round(full * f)]); };
+const f1 = n => Number(n).toFixed(1).replace(/\.0$/, '');
 export const wb = {
   title: 'Weight & balance',
+  action: () => `<button class="btn" data-act="wb-figs">${icon('edit')}<span>Aircraft figures</span></button>`,
   render() {
+    const cfg = C.wbConfig(state), A = cfg.arms, fullL = Math.round(cfg.fuelMaxGal * C.L_PER_GAL);
     const v = { pilotKg: 85, rearKg: 0, fuelL: 76, bagKg: 0, seat: 'aft', landFuelL: 30, cat: 'aero', ...wbLoad() };
     return `
     <div class="seg" data-cat>${[['aero', 'Aerobatic'], ['normal', 'Normal']].map(([k, l]) => `<button class="${v.cat === k ? 'on' : ''}" data-c="${k}">${l}</button>`).join('')}</div>
@@ -225,37 +228,40 @@ export const wb = {
           <label>Seat position<select name="seat"><option value="aft" ${v.seat === 'aft' ? 'selected' : ''}>Aft</option><option value="fwd" ${v.seat === 'fwd' ? 'selected' : ''}>Forward</option></select></label></div>
           <label>Rear seat (kg)<input type="number" name="rearKg" inputmode="decimal" step="0.5" min="0" value="${v.rearKg}"></label>
           <label data-bag>Baggage (kg)<input type="number" name="bagKg" inputmode="decimal" step="0.5" min="0" max="45" value="${v.bagKg}"></label>
-          <div class="two"><label>Fuel at take-off (litres)<input type="number" name="fuelL" inputmode="decimal" step="1" min="0" max="151" value="${v.fuelL}"><span class="muted small fuel-end" data-end="fuelL"></span></label>
+          <div class="two"><label>Fuel at take-off (litres)<input type="number" name="fuelL" inputmode="decimal" step="1" min="0" max="${fullL}" value="${v.fuelL}"><span class="muted small fuel-end" data-end="fuelL"></span></label>
           <label>Fuel at landing (litres)<input type="number" name="landFuelL" inputmode="decimal" step="1" min="0" value="${v.landFuelL}"><span class="muted small fuel-end" data-end="landFuelL"></span></label></div>
-          <div class="tank-btns">${TANKS.map(([l, L]) => `<button type="button" class="btn small" data-fuel="${L}"><b>${l} · ${L} L</b><span>${endur(L)} at 70%</span></button>`).join('')}</div>
-          <p class="muted small">Weigh people with parachutes on. 40 US gal (151 L) usable, 6 lb per gal. Endurance is the usable fuel at 70% power, ${GPH70} US gal/h (${(GPH70 * C.L_PER_GAL).toFixed(1)} L/h, POH section IV, 2500 rpm, leaned), with no reserve kept. The POH also allows 1 gal for start, taxi and take-off.</p>
+          <div class="tank-btns">${tanks(cfg).map(([l, L]) => `<button type="button" class="btn small" data-fuel="${L}"><b>${l} · ${L} L</b><span>${endur(L)} at 70%</span></button>`).join('')}</div>
+          <p class="muted small">Weigh people with parachutes on. ${f1(cfg.fuelMaxGal)} US gal (${fullL} L) usable, ${f1(cfg.fuelLbPerGal)} lb per gal. Endurance is the usable fuel at 70% power, ${GPH70} US gal/h (${(GPH70 * C.L_PER_GAL).toFixed(1)} L/h, POH section IV, 2500 rpm, leaned), with no reserve kept. The POH also allows 1 gal for start, taxi and take-off.</p>
         </form>
       </section>
       <section class="card" data-wb-out></section>
     </div>
     <section class="card"><h3>Envelope</h3><div data-wb-chart></div>
-      <p class="muted small">Empty weight 1389.3 lb at +12.77 in (ZS-MHV mass & balance, 29 Sep 2025), oil included. Arms from POH fig. 5-1 and 5-2: front seat 13.0 in (forward) or 16.0 in (aft), rear seat 44.7 in, fuel 26.0 in, baggage 73 in. CG limits (POH 1-4): +11.5 to +18.5 in up to 1550 lb, +13.5 to +18.5 in at 1800 lb. Arms read from a graph are approximate: always check against the official weight and balance in the aircraft file.</p></section>`;
+      <p class="muted small">Empty weight ${f1(cfg.empty)} lb at +${cfg.emptyArm} in, oil included. Maximum ${f1(cfg.maxGross)} lb. Arms: front seat ${cfg.arms.pilotFwd} in (forward) or ${cfg.arms.pilotAft} in (aft), rear seat ${cfg.arms.rear} in, fuel ${cfg.arms.fuel} in, baggage ${cfg.arms.bag} in. Envelope: ${cfg.envelope.map(([c, w]) => `${c} in at ${w} lb`).join(' → ')}.</p>
+      <p class="muted small">${cfg.custom ? `<b>ZS-MHV's own figures</b>${cfg.updated ? `, entered ${fmtDate(cfg.updated)}` : ''}${cfg.source ? `. Source: ${h(cfg.source)}` : ''}.` : `${h(C.WB_DEFAULT.source)} <b>These are the POH figures, not yet MHV's own:</b> tap “Aircraft figures” to enter them.`} Always check against the official weight and balance in the aircraft file.</p></section>`;
   },
   mount(root, rerender) {
+    document.querySelectorAll('[data-act="wb-figs"]').forEach(b => b.onclick = () => wbFigures());
+    const cfg = C.wbConfig(state), fullL = cfg.fuelMaxGal * C.L_PER_GAL;
     const form = root.querySelector('[data-wb]');
     let cat = wbLoad().cat || 'aero';
     const run = () => {
       const v = formData(form); const n = k => Number(v[k]) || 0;
       pref('wb', JSON.stringify({ ...v, cat }));
       root.querySelector('[data-bag]').hidden = cat === 'aero';
-      const r = C.wbCalc({ pilotKg: n('pilotKg'), rearKg: n('rearKg'), fuelL: n('fuelL'), bagKg: cat === 'aero' ? 0 : n('bagKg'), seat: v.seat, landFuelL: n('landFuelL') });
+      const r = C.wbCalc({ pilotKg: n('pilotKg'), rearKg: n('rearKg'), fuelL: n('fuelL'), bagKg: cat === 'aero' ? 0 : n('bagKg'), seat: v.seat, landFuelL: n('landFuelL') }, cfg);
       const probs = [...r.to.problems.map(p => 'Take-off: ' + p), ...r.land.problems.map(p => 'Landing: ' + p)];
       if (cat === 'aero' && n('bagKg') > 0) probs.unshift('No baggage or loose items in aerobatic flight');
-      if (cat === 'normal' && n('bagKg') * C.LB > 100.5) probs.push('Baggage over the 100 lb (45 kg) limit');
-      if (n('fuelL') > 151.5) probs.push('More fuel than the tanks hold (151 L)');
+      if (cat === 'normal' && n('bagKg') * C.LB > cfg.bagMaxLb + 0.5) probs.push(`Baggage over the ${f1(cfg.bagMaxLb)} lb (${Math.round(kg(cfg.bagMaxLb))} kg) limit`);
+      if (n('fuelL') > fullL + 0.5) probs.push(`More fuel than the tanks hold (${Math.round(fullL)} L)`);
       const ok = !probs.length;
       root.querySelectorAll('[data-end]').forEach(el => { el.textContent = `${endur(n(el.dataset.end))} at 70% power`; });
       root.querySelector('[data-wb-out]').innerHTML = `
         <div class="wb-verdict ${ok ? 'ok' : 'bad'}">${icon(ok ? 'check' : 'alert')}<div><b>${ok ? 'Within limits' : 'Outside limits'}</b><span>${cat === 'aero' ? 'Aerobatic' : 'Normal'} category</span></div></div>
         ${probs.length ? `<ul class="wb-probs">${probs.map(p => `<li>${h(p)}</li>`).join('')}</ul>` : ''}
-        <div class="stat-row"><div><span class="muted">Take-off weight</span><b>${Math.round(r.to.w)} lb</b><span class="muted small">${Math.round(kg(r.to.w))} kg</span></div><div><span class="muted">Take-off CG</span><b>${r.to.cg.toFixed(2)} in</b><span class="muted small">limits ${C.WB.fwdLimit(r.to.w).toFixed(1)}–18.5</span></div></div>
+        <div class="stat-row"><div><span class="muted">Take-off weight</span><b>${Math.round(r.to.w)} lb</b><span class="muted small">${Math.round(kg(r.to.w))} kg</span></div><div><span class="muted">Take-off CG</span><b>${r.to.cg.toFixed(2)} in</b><span class="muted small">${r.to.range ? `limits ${r.to.range[0].toFixed(1)}–${r.to.range[1].toFixed(1)}` : 'off the envelope'}</span></div></div>
         <div class="stat-row"><div><span class="muted">Landing weight</span><b>${Math.round(r.land.w)} lb</b></div><div><span class="muted">Landing CG</span><b>${r.land.cg.toFixed(2)} in</b></div></div>
-        <dl class="kv"><dt>Still available to 1800 lb</dt><dd class="${r.payloadLeftLb < 0 ? 'neg' : ''}">${Math.round(r.payloadLeftLb)} lb (${Math.round(kg(r.payloadLeftLb))} kg)</dd>
+        <dl class="kv"><dt>Still available to ${Math.round(cfg.maxGross)} lb</dt><dd class="${r.payloadLeftLb < 0 ? 'neg' : ''}">${Math.round(r.payloadLeftLb)} lb (${Math.round(kg(r.payloadLeftLb))} kg)</dd>
         <dt>Endurance at 70% power</dt><dd><b>${endur(n('fuelL'))}</b> <span class="muted small">to dry tanks</span></dd>
         <dt>Flying time to reach landing fuel</dt><dd>${endur(n('fuelL') - n('landFuelL'))}</dd>
         <dt>Most fuel with this load</dt><dd><b>${Math.floor(r.maxFuelL)} L</b> (${(r.maxFuelL / C.L_PER_GAL).toFixed(1)} gal)</dd></dl>
@@ -268,20 +274,80 @@ export const wb = {
     run();
   }
 };
-function envelopeSVG(r) {
-  const W = 340, H = 260, L = 40, R = 10, T = 10, B = 30;
-  const x = cg => L + (cg - 10.5) / (19.5 - 10.5) * (W - L - R), y = w => T + (2000 - w) / (2000 - 1250) * (H - T - B);
-  const env = [[11.5, 1300], [11.5, 1550], [13.5, 1800], [18.5, 1800], [18.5, 1300]].map(([c, w]) => `${x(c).toFixed(1)},${y(w).toFixed(1)}`).join(' ');
-  const grid = [];
-  for (let c = 11; c <= 19; c++) grid.push(`<line x1="${x(c)}" x2="${x(c)}" y1="${T}" y2="${H - B}" class="g"/><text x="${x(c)}" y="${H - B + 14}" text-anchor="middle">${c}</text>`);
-  for (let w = 1300; w <= 2000; w += 100) grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(w)}" y2="${y(w)}" class="g"/><text x="${L - 4}" y="${y(w) + 3}" text-anchor="end">${w}</text>`);
-  const pt = (p, cls, lbl) => `<circle cx="${x(Math.max(10.6, Math.min(19.4, p.cg)))}" cy="${y(Math.max(1260, Math.min(1995, p.w)))}" r="5.5" class="${cls}"/><text x="${x(Math.max(10.6, Math.min(19.4, p.cg))) + 8}" y="${y(Math.max(1260, Math.min(1995, p.w))) + 4}" class="lbl">${lbl}</text>`;
-  return `<svg class="env" viewBox="0 0 ${W} ${H}" role="img" aria-label="CG envelope with take-off and landing points">${grid.join('')}
-    <polygon points="${env}" class="envp"/>
-    <line x1="${x(r.to.cg)}" y1="${y(r.to.w)}" x2="${x(r.land.cg)}" y2="${y(r.land.w)}" class="path"/>
-    ${pt(r.land, r.land.problems.length ? 'bad' : 'land', 'Landing')}${pt(r.to, r.to.problems.length ? 'bad' : 'to', 'Take-off')}
+function envelopeSVG(r, cfg = r.cfg, { mini = false } = {}) {
+  const env = cfg.envelope, cs = env.map(p => p[0]), ws = env.map(p => p[1]);
+  const pts = r ? [r.to, r.land] : [];
+  const cMin = Math.floor(Math.min(...cs, ...pts.map(p => p.cg)) - 1), cMax = Math.ceil(Math.max(...cs, ...pts.map(p => p.cg)) + 1);
+  const wMin = Math.floor((Math.min(...ws) - 50) / 50) * 50, wMax = Math.max(2000, Math.ceil((Math.max(...ws, cfg.maxGross) + 100) / 100) * 100);
+  const W = 340, H = mini ? 200 : 260, L = 40, R = 10, T = 10, B = 30;
+  const x = cg => L + (cg - cMin) / (cMax - cMin) * (W - L - R), y = w => T + (wMax - w) / (wMax - wMin) * (H - T - B);
+  const poly = env.map(([c, w]) => `${x(c).toFixed(1)},${y(w).toFixed(1)}`).join(' ');
+  const grid = [], cStep = cMax - cMin > 14 ? 2 : 1, wStep = wMax - wMin > 900 ? 200 : 100;
+  for (let c = Math.ceil(cMin); c <= cMax; c += cStep) grid.push(`<line x1="${x(c)}" x2="${x(c)}" y1="${T}" y2="${H - B}" class="g"/><text x="${x(c)}" y="${H - B + 14}" text-anchor="middle">${c}</text>`);
+  for (let w = Math.ceil(wMin / wStep) * wStep; w <= wMax; w += wStep) grid.push(`<line x1="${L}" x2="${W - R}" y1="${y(w)}" y2="${y(w)}" class="g"/><text x="${L - 4}" y="${y(w) + 3}" text-anchor="end">${w}</text>`);
+  const cl = (v, a, b) => Math.max(a, Math.min(b, v));
+  const pt = (p, cls, lbl) => { const px = x(cl(p.cg, cMin + .1, cMax - .1)), py = y(cl(p.w, wMin + 5, wMax - 5)); return `<circle cx="${px}" cy="${py}" r="5.5" class="${cls}"/><text x="${px + 8}" y="${py + 4}" class="lbl">${lbl}</text>`; };
+  const mg = cfg.maxGross < Math.max(...ws) - 0.5 || cfg.maxGross > Math.max(...ws) + 0.5 ? `<line x1="${L}" x2="${W - R}" y1="${y(cfg.maxGross)}" y2="${y(cfg.maxGross)}" class="path" stroke-dasharray="4 4"/><text x="${W - R - 2}" y="${y(cfg.maxGross) - 4}" text-anchor="end" class="lbl">max ${Math.round(cfg.maxGross)} lb</text>` : '';
+  return `<svg class="env" viewBox="0 0 ${W} ${H}" role="img" aria-label="CG envelope${r ? ' with take-off and landing points' : ''}">${grid.join('')}
+    <polygon points="${poly}" class="envp"/>${mg}
+    ${r ? `<line x1="${x(r.to.cg)}" y1="${y(r.to.w)}" x2="${x(r.land.cg)}" y2="${y(r.land.w)}" class="path"/>
+    ${pt(r.land, r.land.problems.length ? 'bad' : 'land', 'Landing')}${pt(r.to, r.to.problems.length ? 'bad' : 'to', 'Take-off')}` : ''}
     <text x="${(L + W - R) / 2}" y="${H - 2}" text-anchor="middle">CG (inches aft of datum)</text>
     <text x="10" y="${(T + H - B) / 2}" transform="rotate(-90 10 ${(T + H - B) / 2})" text-anchor="middle">Weight (lb)</text></svg>`;
+}
+
+// The aircraft's own weight & balance figures: typed in from the mass & balance report and the AFM.
+function wbFigures() {
+  const cfg = C.wbConfig(state), D = C.WB_DEFAULT;
+  const numIn = (name, val, label, hint = '') => `<label>${label}<input type="number" step="any" inputmode="decimal" name="${name}" value="${h(val)}" required>${hint ? `<span class="muted small">${hint}</span>` : ''}</label>`;
+  const ptRow = ([c, w] = ['', '']) => `<div class="env-row"><input type="number" step="any" inputmode="decimal" data-c value="${h(c)}" placeholder="CG (in)" aria-label="CG in inches"><input type="number" step="any" inputmode="decimal" data-w value="${h(w)}" placeholder="Weight (lb)" aria-label="Weight in lb"><button type="button" class="icon-btn" data-rm aria-label="Remove point">${icon('trash')}</button></div>`;
+  const { root, close } = openModal('Aircraft weight & balance figures', `
+    <form class="form">
+      <p class="muted small">Enter ZS-MHV's figures from the latest mass &amp; balance report and the approved flight manual, in <b>pounds and inches aft of the datum</b>. They sync to every partner's phone.</p>
+      <fieldset><legend>Empty aircraft</legend>
+        <div class="two">${numIn('empty', cfg.empty, 'Empty weight (lb)', 'With full oil and unusable fuel')}${numIn('emptyArm', cfg.emptyArm, 'Empty CG arm (in)')}</div></fieldset>
+      <fieldset><legend>Limits</legend>
+        <div class="two">${numIn('maxGross', cfg.maxGross, 'Maximum take-off weight (lb)')}${numIn('bagMaxLb', cfg.bagMaxLb, 'Maximum baggage (lb)')}</div>
+        <div class="two">${numIn('fuelMaxGal', cfg.fuelMaxGal, 'Usable fuel (US gal)')}${numIn('fuelLbPerGal', cfg.fuelLbPerGal, 'Fuel weight (lb per US gal)')}</div></fieldset>
+      <fieldset><legend>Arms (inches aft of datum)</legend>
+        <div class="two">${numIn('pilotFwd', cfg.arms.pilotFwd, 'Front seat, forward')}${numIn('pilotAft', cfg.arms.pilotAft, 'Front seat, aft')}</div>
+        <div class="two">${numIn('rear', cfg.arms.rear, 'Rear seat')}${numIn('fuel', cfg.arms.fuel, 'Fuel')}</div>
+        <div class="two">${numIn('bag', cfg.arms.bag, 'Baggage')}<span></span></div></fieldset>
+      <fieldset><legend>CG envelope</legend>
+        <p class="muted small">The corners of the envelope, in order around the outline (for example up the forward limit, across the top, down the aft limit). At least 3 points.</p>
+        <div class="env-head"><span>CG (in)</span><span>Weight (lb)</span><span></span></div>
+        <div data-env>${cfg.envelope.map(ptRow).join('')}</div>
+        <button type="button" class="btn small ghost" data-add>${icon('plus')}<span>Add a point</span></button>
+        <div class="wb-preview" data-prev></div></fieldset>
+      <label>Source<input name="source" value="${h(cfg.custom ? cfg.source : '')}" placeholder="e.g. M&B by Alton Aero, 29 Sep 2025; AFM OM-601 section 6"></label>
+      <div class="form-actions">${cfg.custom ? `<button type="button" class="btn danger ghost" data-reset>${icon('back')}<span>Back to POH figures</span></button>` : ''}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
+    </form>`, { wide: true });
+  const form = root.querySelector('form'), box = root.querySelector('[data-env]');
+  const readEnv = () => [...box.querySelectorAll('.env-row')].map(el => [el.querySelector('[data-c]').value, el.querySelector('[data-w]').value]).filter(([c, w]) => c !== '' && w !== '').map(([c, w]) => [Number(c), Number(w)]);
+  const read = () => { const v = formData(form), n = k => Number(v[k]); return { empty: n('empty'), emptyArm: n('emptyArm'), maxGross: n('maxGross'), bagMaxLb: n('bagMaxLb'), fuelMaxGal: n('fuelMaxGal'), fuelLbPerGal: n('fuelLbPerGal'), arms: { pilotFwd: n('pilotFwd'), pilotAft: n('pilotAft'), rear: n('rear'), fuel: n('fuel'), bag: n('bag') }, envelope: readEnv(), source: v.source.trim(), updated: todayISO() }; };
+  const prev = () => {
+    const env = readEnv(), el = root.querySelector('[data-prev]');
+    if (!C.validEnvelope(env)) { el.innerHTML = '<p class="muted small">Enter at least 3 points to see the envelope.</p>'; return; }
+    const c = { ...C.wbConfig(null), ...read(), envelope: env };
+    const e = C.wbCalc({ pilotKg: 0 }, c);
+    el.innerHTML = envelopeSVG(null, c, { mini: true }) + `<p class="muted small">Empty aircraft: ${f1(e.to.w)} lb at ${e.to.cg.toFixed(2)} in.</p>`;
+  };
+  form.addEventListener('input', prev);
+  box.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) { b.closest('.env-row').remove(); prev(); } });
+  root.querySelector('[data-add]').onclick = () => { box.insertAdjacentHTML('beforeend', ptRow()); box.lastElementChild.querySelector('[data-c]').focus(); };
+  prev();
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    const v = read();
+    if (!C.validEnvelope(v.envelope)) return toast('The envelope needs at least 3 points', 'warn');
+    if (!(v.empty > 0 && v.maxGross > v.empty)) return toast('Check the empty and maximum weights', 'warn');
+    state.settings.wb = v;
+    await save(); close(); toast('Weight & balance figures saved', 'good');
+  };
+  root.querySelector('[data-reset]')?.addEventListener('click', async () => {
+    if (!(await confirmBox('Remove MHV\'s own figures and go back to the POH figures?', 'Use POH figures'))) return;
+    delete state.settings.wb; await save(); close(); toast('Using the POH figures', 'good');
+  });
 }
 
 // ======================================================= SEARCH

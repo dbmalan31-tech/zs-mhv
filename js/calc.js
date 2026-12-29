@@ -360,32 +360,66 @@ export const bookingClash = (s, b) => (s.bookings || []).filter(x => x.id !== b.
 
 // ---------- Weight & balance (POH section 5; ZS-MHV M&B 29 Sep 2025) ----------
 // Arms in inches aft of datum, read from POH figure 5-2 and the sample loading problem (fig 5-1).
-export const WB = {
+// The aircraft's own figures can be typed in (Weight & balance → Aircraft figures) and are kept in
+// settings.wb; anything not filled in falls back to these defaults.
+export const WB_DEFAULT = {
   empty: 1389.3, emptyArm: 12.77, maxGross: 1800, fuelLbPerGal: 6, fuelMaxGal: 40, bagMaxLb: 100,
   arms: { pilotFwd: 13.0, pilotAft: 16.0, rear: 44.7, fuel: 26.0, bag: 73.0 },
-  // CG limits (POH 1-4): +11.5 to +18.5 at 1550 lb or less, +13.5 to +18.5 at 1800 lb, straight line between
-  fwdLimit: w => w <= 1550 ? 11.5 : 11.5 + (Math.min(w, 1800) - 1550) * 2 / 250, aftLimit: () => 18.5
+  // CG limits (POH 1-4): +11.5 to +18.5 at 1550 lb or less, +13.5 to +18.5 at 1800 lb; points are [CG in, weight lb]
+  envelope: [[11.5, 1300], [11.5, 1550], [13.5, 1800], [18.5, 1800], [18.5, 1300]],
+  source: 'Empty weight from the ZS-MHV mass & balance of 29 Sep 2025. Arms from POH fig. 5-1 and 5-2, CG limits from POH 1-4.'
 };
+const num = (v, d) => { const n = Number(v); return v === '' || v == null || !isFinite(n) ? d : n; };
+export const validEnvelope = env => Array.isArray(env) && env.filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]) && p[1] > 0).length >= 3;
+export function wbConfig(s) {
+  const c = s?.settings?.wb, D = WB_DEFAULT;
+  if (!c) return { ...D, arms: { ...D.arms }, custom: false };
+  const arms = {}; for (const k of Object.keys(D.arms)) arms[k] = num(c.arms?.[k], D.arms[k]);
+  return { empty: num(c.empty, D.empty), emptyArm: num(c.emptyArm, D.emptyArm), maxGross: num(c.maxGross, D.maxGross), fuelLbPerGal: num(c.fuelLbPerGal, D.fuelLbPerGal),
+    fuelMaxGal: num(c.fuelMaxGal, D.fuelMaxGal), bagMaxLb: num(c.bagMaxLb, D.bagMaxLb), arms,
+    envelope: validEnvelope(c.envelope) ? c.envelope.map(p => [Number(p[0]), Number(p[1])]) : D.envelope.map(p => [...p]),
+    source: c.source || '', updated: c.updated || '', custom: true };
+}
+// Forward and aft CG limits at a weight: where a level line at that weight crosses the envelope outline.
+export function cgRange(env, w) {
+  const xs = [];
+  for (let i = 0; i < env.length; i++) {
+    const [c1, w1] = env[i], [c2, w2] = env[(i + 1) % env.length];
+    if (w < Math.min(w1, w2) - 1e-9 || w > Math.max(w1, w2) + 1e-9) continue;
+    if (Math.abs(w2 - w1) < 1e-9) xs.push(c1, c2); else xs.push(c1 + (w - w1) / (w2 - w1) * (c2 - c1));
+  }
+  return xs.length ? [Math.min(...xs), Math.max(...xs)] : null;
+}
 export const LB = 2.20462, L_PER_GAL = 3.78541;
-export function wbCalc({ pilotKg = 0, rearKg = 0, fuelL = 0, bagKg = 0, seat = 'aft', landFuelL = 0, empty = WB.empty, emptyArm = WB.emptyArm }) {
-  const A = WB.arms, pilotArm = seat === 'fwd' ? A.pilotFwd : A.pilotAft;
+export function wbCalc({ pilotKg = 0, rearKg = 0, fuelL = 0, bagKg = 0, seat = 'aft', landFuelL = 0 }, cfg = wbConfig(null)) {
+  const A = cfg.arms, pilotArm = seat === 'fwd' ? A.pilotFwd : A.pilotAft, env = cfg.envelope;
+  const ws = env.map(p => p[1]), minW = Math.min(...ws), topW = Math.max(...ws);
   const items = [
-    { k: 'empty', label: 'Empty (incl. oil)', lb: empty, arm: emptyArm },
+    { k: 'empty', label: 'Empty (incl. oil)', lb: cfg.empty, arm: cfg.emptyArm },
     { k: 'pilot', label: 'Front seat', lb: pilotKg * LB, arm: pilotArm },
     { k: 'rear', label: 'Rear seat', lb: rearKg * LB, arm: A.rear },
     { k: 'bag', label: 'Baggage', lb: bagKg * LB, arm: A.bag },
-    { k: 'fuel', label: 'Fuel', lb: fuelL / L_PER_GAL * WB.fuelLbPerGal, arm: A.fuel }
+    { k: 'fuel', label: 'Fuel', lb: fuelL / L_PER_GAL * cfg.fuelLbPerGal, arm: A.fuel }
   ].map(i => ({ ...i, mom: i.lb * i.arm }));
   const pt = list => { const w = list.reduce((a, i) => a + i.lb, 0), m = list.reduce((a, i) => a + i.mom, 0); return { w, m, cg: w ? m / w : 0 }; };
   const to = pt(items);
-  const landFuelLb = Math.min(fuelL, landFuelL) / L_PER_GAL * WB.fuelLbPerGal;
+  const landFuelLb = Math.min(fuelL, landFuelL) / L_PER_GAL * cfg.fuelLbPerGal;
   const land = pt([...items.filter(i => i.k !== 'fuel'), { lb: landFuelLb, mom: landFuelLb * A.fuel }]);
-  const check = p => { const out = []; if (p.w > WB.maxGross + 0.05) out.push(`${Math.max(1, Math.ceil(p.w - WB.maxGross))} lb over the 1800 lb maximum`); if (p.cg < WB.fwdLimit(p.w) - 0.005) out.push(`CG ${(WB.fwdLimit(p.w) - p.cg).toFixed(2)} in forward of the limit`); if (p.cg > WB.aftLimit() + 0.005) out.push(`CG ${(p.cg - WB.aftLimit()).toFixed(2)} in aft of the limit`); return out; };
+  const check = p => {
+    const out = [];
+    if (p.w > cfg.maxGross + 0.05) out.push(`${Math.max(1, Math.ceil(p.w - cfg.maxGross))} lb over the ${Math.round(cfg.maxGross)} lb maximum`);
+    const r = cgRange(env, Math.min(p.w, topW));
+    if (p.w > topW + 0.05 && p.w <= cfg.maxGross + 0.05) out.push(`Weight above the top of the envelope (${Math.round(topW)} lb)`);
+    if (p.w < minW - 0.05) out.push(`Weight below the bottom of the envelope (${Math.round(minW)} lb)`);
+    else if (r) { if (p.cg < r[0] - 0.005) out.push(`CG ${(r[0] - p.cg).toFixed(2)} in forward of the limit`); if (p.cg > r[1] + 0.005) out.push(`CG ${(p.cg - r[1]).toFixed(2)} in aft of the limit`); }
+    return out;
+  };
   // most fuel that still keeps take-off within weight and CG
   const noFuel = items.filter(i => i.k !== 'fuel');
   let maxFuelL = 0;
-  for (let l = 0; l <= WB.fuelMaxGal * L_PER_GAL + 0.01; l += 1) { const lb = l / L_PER_GAL * WB.fuelLbPerGal; if (!check(pt([...noFuel, { lb, mom: lb * A.fuel }])).length) maxFuelL = l; }
-  return { items, to: { ...to, problems: check(to) }, land: { ...land, problems: check(land) }, maxFuelL: Math.min(maxFuelL, WB.fuelMaxGal * L_PER_GAL), payloadLeftLb: WB.maxGross - to.w };
+  for (let l = 0; l <= cfg.fuelMaxGal * L_PER_GAL + 0.01; l += 1) { const lb = l / L_PER_GAL * cfg.fuelLbPerGal; if (!check(pt([...noFuel, { lb, mom: lb * A.fuel }])).length) maxFuelL = l; }
+  return { items, to: { ...to, problems: check(to), range: cgRange(env, Math.min(Math.max(to.w, minW), topW)) }, land: { ...land, problems: check(land) },
+    maxFuelL: Math.min(maxFuelL, cfg.fuelMaxGal * L_PER_GAL), payloadLeftLb: cfg.maxGross - to.w, cfg };
 }
 
 // ---------- Maintenance plan ----------
