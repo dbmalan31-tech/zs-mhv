@@ -1,7 +1,7 @@
 // Phones that sync, and who changed what. Every record carries _u (when), _by (the partner set on
 // the phone that changed it) and _dev (that phone's id), so the change list is read straight from the data.
 import { state, save, deviceId } from './store.js';
-import { h, icon, money, fmtDate, confirmBox, toast, emptyState } from './ui.js';
+import { h, icon, money, fmtDate, fmtMonth, confirmBox, toast, emptyState } from './ui.js';
 
 const partnerName = id => state.partners.find(p => p.id === id)?.name || '';
 const devOf = id => (state.devices || []).find(d => d.id === id);
@@ -55,6 +55,7 @@ const LABEL = {
   budget: ['chart', 'Budget item', r => `${r.name} · ${R(r.amount)}`, () => '#/budget'],
   goals: ['target', 'Savings goal', r => r.name, () => '#/goals'],
   loans: ['bank', 'Loan', r => r.name || r.lender || 'Loan', () => '#/loan'],
+  loanShares: ['bank', 'Loan share paid', r => `${r.name || p(r.partnerId)} · ${R(r.amount)} · ${fmtMonth(r.month)}`, () => '#/loan'],
   loanPayments: ['bank', 'Loan payment', r => `${R(r.amount)} · ${fmtDate(r.date)}`, () => '#/loan'],
   partners: ['users', 'Partner', r => r.name, () => '#/settings'],
   categories: ['folder', 'Category', r => r.name, () => '#/settings'],

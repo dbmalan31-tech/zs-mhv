@@ -660,3 +660,14 @@ body.route-home .topbar .icon-btn:hover { background: rgba(255,255,255,.12); col
 .act-who b { font-size: 13px; }
 .act-ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--surface-2, rgba(27,36,72,.07)); flex: none; }
 .act-list .row { gap: 10px; }
+
+/* loan repayers */
+.rep-row { display: grid; grid-template-columns: 1fr 130px 40px; gap: 8px; align-items: center; padding: 4px 0; }
+.rep-row .check { min-width: 0; }
+.rep-row input[data-rep-name] { min-width: 0; }
+.rep-list .row { gap: 10px; }
+.rep-list .amt { white-space: nowrap; }
+.rep-hist { margin-top: 10px; }
+.rep-hist td, .rep-hist th { white-space: nowrap; }
+.card .stm-month { margin: 4px 0 10px; }
+.rep-list .grow .small { white-space: normal; overflow: visible; text-overflow: clip; }

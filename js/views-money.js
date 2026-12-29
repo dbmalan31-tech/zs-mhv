@@ -888,6 +888,7 @@ export const loan = {
           <div class="big-num">${money(st.balance)}</div>
           ${progress(st.pctPaid, 'good')}
           <p class="muted small">${Math.round(st.pctPaid)}% of ${money(L.principal, { dec: 0 })} paid off · ${Number(L.rate).toFixed(2)}% · ${money(L.monthlyPayment, { dec: 0 })} a month</p>
+          ${(L.repayers || []).length ? (() => { const rs = shareRows(L, monthKey()), n = rs.filter(x => x.share).length; return `<p class="small">${fmtMonth(monthKey())}: <b class="${n < rs.length ? '' : 'pos'}">${n} of ${rs.length} paid</b>${n < rs.length ? ` · waiting for ${h(rs.filter(x => !x.share).map(x => x.name).join(', '))}` : ''}</p>`; })() : ''}
           <p class="small"><b>${st.balance <= 0.5 ? 'Paid off' : st.neverPaysOff ? 'Repayment does not cover the interest' : `${fmtDuration(st.monthsLeft)} left · paid off ${fmtDate(st.payoffDate, { month: 'short', year: 'numeric' })}`}</b> <span class="link">Details ${icon('chevron')}</span></p>
         </a>
       </section>`).join('')}
@@ -901,6 +902,7 @@ export const loan = {
     document.querySelectorAll('[data-act="loan-pay"]').forEach(b => b.onclick = () => loanPayForm(null, L?.id));
     root.querySelectorAll('[data-loan-edit]').forEach(b => b.onclick = () => loanSetup(loanById(b.dataset.loanEdit)));
     root.querySelectorAll('[data-lp]').forEach(b => b.onclick = () => loanPayForm(state.loanPayments.find(p => p.id === b.dataset.lp)));
+    if (L) bindRepay(root, L, rerender);
     const r = root.querySelector('[data-extra]');
     if (r && L) r.oninput = () => {
       loanExtra = Number(r.value); loanExtraFor = L.id;
@@ -942,6 +944,7 @@ function loanDetail(L) {
         <dl class="kv" data-whatif>${whatIfHTML(st, what)}</dl>
       </section>
     </div>
+    ${repayHTML(L)}
     <details class="card"><summary><b>Repayment schedule</b> <span class="muted small">(projected, ${what.schedule.length} months)</span></summary>
       <div class="table-wrap"><table class="table"><thead><tr><th>Month</th><th>Interest</th><th>Capital</th><th>Balance</th></tr></thead><tbody>
       ${what.schedule.map(r => `<tr><td>${fmtMonth(r.date)}</td><td>${moneyShort(r.interest)}</td><td>${moneyShort(r.principal)}</td><td>${moneyShort(r.balance)}</td></tr>`).join('')}
@@ -964,6 +967,11 @@ function loanSetup(existing) {
       <div class="two"><label>Name<input name="name" value="${h(L.name)}" placeholder="e.g. Aircraft loan, Engine loan" required></label><label>Lender<input name="lender" value="${h(L.lender)}" placeholder="e.g. bank name"></label></div>
       <div class="two"><label>Amount borrowed<input type="number" step="0.01" inputmode="decimal" name="principal" value="${h(L.principal || '')}" required></label><label>Loan start date<input type="date" name="startDate" value="${h(L.startDate)}" required></label></div>
       <div class="two"><label>Interest rate (% per year)<input type="number" step="0.01" inputmode="decimal" name="rate" value="${h(L.rate)}" required></label><label>Monthly repayment<input type="number" step="0.01" inputmode="decimal" name="monthlyPayment" value="${h(L.monthlyPayment || '')}" required></label></div>
+      <fieldset class="repayers"><legend>Who repays this loan each month</legend>
+      <p class="muted small">Tick the partners who pay towards this loan and enter each person's monthly amount. Not every partner has to pay.</p>
+      <div data-reps>${(state.partners || []).map(pt => { const r = (L.repayers || []).find(x => x.partnerId === pt.id); return repRow({ id: pt.id, partnerId: pt.id, amount: r?.amount ?? '' }, !!r); }).join('')}${(L.repayers || []).filter(x => !x.partnerId).map(r => repRow(r, true)).join('')}</div>
+      <div class="form-actions wrap"><button type="button" class="btn small ghost" data-rep-add>${icon('plus')}<span>Add someone who isn't a partner</span></button><button type="button" class="btn small ghost" data-rep-split>${icon('users')}<span>Split the repayment equally</span></button></div>
+      <p class="small" data-rep-total></p></fieldset>
       <fieldset><legend>Optional: balance from a bank statement</legend>
       <p class="muted small">If the bank's figure differs from the app's, enter the statement balance and date here. The app will calculate from that point on.</p>
       <div class="two"><label>Statement balance<input type="number" step="0.01" inputmode="decimal" name="balanceOverride" value="${h(L.balanceOverride ?? '')}"></label><label>Statement date<input type="date" name="balanceOverrideDate" value="${h(L.balanceOverrideDate)}"></label></div></fieldset>
@@ -979,10 +987,41 @@ function loanSetup(existing) {
     root.querySelector('[data-preview]').innerHTML = p.never ? `${icon('alert')}<div>This repayment doesn't cover the monthly interest of ${money(P * r)}.</div>` : `${icon('clock')}<div>From the start, this loan runs about <b>${fmtDuration(p.months)}</b> with <b>${money(p.interest, { dec: 0 })}</b> total interest.</div>`;
   };
   form.addEventListener('input', upd); upd();
+  const box = root.querySelector('[data-reps]');
+  const readReps = () => [...box.querySelectorAll('.rep-row')].map(el => {
+    const amount = Number(el.querySelector('[data-rep-amt]').value) || 0;
+    if (el.dataset.pid) return el.querySelector('[data-rep-on]').checked ? { id: el.dataset.pid, partnerId: el.dataset.pid, amount } : null;
+    const name = el.querySelector('[data-rep-name]').value.trim();
+    return name ? { id: el.dataset.rep, name, amount } : null;
+  }).filter(Boolean);
+  const total = () => {
+    const reps = readReps(), t = reps.reduce((a, r) => a + r.amount, 0), m = Number(form.monthlyPayment.value) || 0;
+    root.querySelector('[data-rep-total]').innerHTML = !reps.length ? '<span class="muted">Nobody chosen yet.</span>'
+      : `${reps.length} ${reps.length === 1 ? 'person pays' : 'people pay'} <b>${money(t)}</b> a month${m ? Math.abs(t - m) < 0.5 ? ' <span class="pos">= the monthly repayment</span>' : ` <span class="neg">· the monthly repayment is ${money(m)} (${t > m ? 'over' : 'short'} by ${money(Math.abs(t - m))})</span>` : ''}`;
+  };
+  box.addEventListener('change', e => {
+    if (!e.target.matches('[data-rep-on]')) return;
+    const amt = e.target.closest('.rep-row').querySelector('[data-rep-amt]');
+    if (e.target.checked && !amt.value) { const n = readReps().length, m = Number(form.monthlyPayment.value) || 0; if (m && n) amt.value = (Math.round(m / n * 100) / 100); }
+    total();
+  });
+  box.addEventListener('input', total);
+  box.addEventListener('click', e => { const d = e.target.closest('[data-rep-del]'); if (d) { d.closest('.rep-row').remove(); total(); } });
+  root.querySelector('[data-rep-add]').onclick = () => { box.insertAdjacentHTML('beforeend', repRow({ id: uid(), name: '', amount: '' }, true)); box.lastElementChild.querySelector('[data-rep-name]').focus(); total(); };
+  root.querySelector('[data-rep-split]').onclick = () => {
+    const rows = [...box.querySelectorAll('.rep-row')].filter(el => el.dataset.pid ? el.querySelector('[data-rep-on]').checked : el.querySelector('[data-rep-name]').value.trim());
+    const m = Number(form.monthlyPayment.value) || 0;
+    if (!rows.length) return toast('Tick who repays first', 'warn');
+    if (!m) return toast('Enter the monthly repayment first', 'warn');
+    const each = Math.floor(m / rows.length * 100) / 100;
+    rows.forEach((el, i) => el.querySelector('[data-rep-amt]').value = i === rows.length - 1 ? Math.round((m - each * (rows.length - 1)) * 100) / 100 : each);
+    total();
+  };
+  form.monthlyPayment.addEventListener('input', total); total();
   form.onsubmit = async ev => {
     ev.preventDefault();
     const v = formData(form);
-    const rec = { ...L, ...v, balanceOverride: v.balanceOverride === '' ? null : v.balanceOverride };
+    const rec = { ...L, ...v, balanceOverride: v.balanceOverride === '' ? null : v.balanceOverride, repayers: readReps() };
     state.loans ||= [];
     const i = state.loans.findIndex(x => x.id === L.id);
     if (i < 0) state.loans.push(rec); else state.loans[i] = rec;
@@ -992,9 +1031,109 @@ function loanSetup(existing) {
     if (!(await confirmBox(`Delete “${L.name || 'this loan'}”${nPays ? ` and its ${nPays} recorded payment${nPays > 1 ? 's' : ''}` : ''}? ${nPays && state.settings.loanFromAccount ? 'The account balance will no longer count those payments.' : ''}`))) return;
     state.loans = state.loans.filter(x => x.id !== L.id);
     state.loanPayments = state.loanPayments.filter(p => p.loanId !== L.id);
+    state.loanShares = (state.loanShares || []).filter(p => p.loanId !== L.id);
     await save(); close(); toast('Loan deleted', 'good');
     if (location.hash.includes(L.id)) location.hash = '#/loan';
   });
+}
+// ---------- who repays the loan: each person's monthly share, ticked off as they pay ----------
+const lsh = { month: '' };
+const pName = id => state.partners.find(p => p.id === id)?.name || '';
+const repName = r => (r.partnerId ? pName(r.partnerId) : r.name) || 'Someone';
+function repRow(r, on) {
+  return `<div class="rep-row" data-rep="${h(r.id)}" ${r.partnerId ? `data-pid="${h(r.partnerId)}"` : ''}>
+    ${r.partnerId ? `<label class="check"><input type="checkbox" data-rep-on ${on ? 'checked' : ''}> ${h(pName(r.partnerId))}</label>`
+      : `<input data-rep-name value="${h(r.name || '')}" placeholder="Name" aria-label="Name">`}
+    <input type="number" step="0.01" min="0" inputmode="decimal" data-rep-amt value="${h(r.amount ?? '')}" placeholder="Per month" aria-label="Monthly amount">
+    ${r.partnerId ? '' : `<button type="button" class="icon-btn" data-rep-del aria-label="Remove">${icon('trash')}</button>`}
+  </div>`;
+}
+export function shareRows(L, key) {
+  const shares = (state.loanShares || []).filter(x => x.loanId === L.id && x.month === key);
+  return (L.repayers || []).map(r => ({ r, name: repName(r), share: shares.find(x => x.repayerId === r.id) }));
+}
+function repayHTML(L) {
+  const reps = L.repayers || [];
+  if (!reps.length) return `<section class="card">
+      <h3>Who repays this loan</h3>
+      <p class="muted small">Choose which partners repay this loan and how much each pays a month. You can then tick off each person's payment every month and see who paid and when.</p>
+      <button class="btn small primary" data-rep-setup>${icon('users')}<span>Choose who repays</span></button>
+    </section>`;
+  const key = lsh.month || monthKey(), rows = shareRows(L, key);
+  const paid = rows.filter(x => x.share), got = paid.reduce((a, x) => a + (Number(x.share.amount) || 0), 0);
+  const left = rows.filter(x => !x.share).reduce((a, x) => a + (Number(x.r.amount) || 0), 0);
+  return `<section class="card">
+      <header class="card-head"><h3>Who repays this loan</h3><button class="btn small ghost" data-rep-setup>${icon('edit')}<span>Change</span></button></header>
+      <div class="filters stm-month">
+        <button class="icon-btn" data-lm="-1" aria-label="Previous month">${icon('back')}</button>
+        <input type="month" data-lmonth value="${key}" aria-label="Month">
+        <button class="icon-btn flip" data-lm="1" aria-label="Next month" ${key >= monthKey() ? 'disabled' : ''}>${icon('back')}</button>
+      </div>
+      <div class="stat-row">
+        <div><span class="muted">Paid</span><b class="${paid.length === rows.length ? 'pos' : ''}">${paid.length} of ${rows.length}</b></div>
+        <div><span class="muted">Received</span><b>${moneyShort(got)}</b></div>
+        <div><span class="muted">Still to come</span><b class="${left > 0 ? 'neg' : ''}">${moneyShort(left)}</b></div>
+      </div>
+      <ul class="list compact rep-list">${rows.map(({ r, name, share }) => `<li class="row">
+        <span class="dot ${share ? 'ok' : key < monthKey() ? 'expired' : 'soon'}"></span>
+        <span class="grow"><b>${h(name)}</b><span class="muted small block">${share ? `Paid ${fmtDate(share.paidDate)}${share.markedBy && pName(share.markedBy) ? ` · ticked by ${h(pName(share.markedBy))}` : ''}${share.note ? ` · ${h(share.note)}` : ''}` : 'Not paid yet'}</span></span>
+        <span class="amt">${money(share ? share.amount : r.amount)}</span>
+        ${share ? `<button class="btn small ghost" data-share-edit="${share.id}" aria-label="Change ${h(name)}'s payment">${icon('edit')}</button>`
+          : `<button class="btn small primary" data-share-pay="${h(r.id)}">${icon('check')}<span>Paid</span></button>`}
+      </li>`).join('')}</ul>
+      ${repHistoryHTML(L)}
+    </section>`;
+}
+// The last 12 months (from the loan start), newest first: one column per person.
+function repHistoryHTML(L) {
+  const all = (state.loanShares || []).filter(x => x.loanId === L.id);
+  const cols = (L.repayers || []).map(r => ({ id: r.id, name: repName(r) }));
+  for (const x of all) if (!cols.some(c => c.id === x.repayerId)) cols.push({ id: x.repayerId, name: x.name || pName(x.partnerId) || 'Someone', gone: true });
+  const first = [L.startDate ? monthKey(L.startDate) : null, ...all.map(x => x.month)].filter(Boolean).sort()[0] || monthKey();
+  const months = [];
+  for (let m = monthKey(); m >= first && months.length < 12; m = shiftMonth(m, -1)) months.push(m);
+  const cell = (m, c) => { const x = all.find(y => y.month === m && y.repayerId === c.id); return x ? `<span class="pos">✓ ${fmtDate(x.paidDate, { day: 'numeric', month: 'short' })}</span>` : c.gone ? '' : m < monthKey() ? '<span class="neg">Not paid</span>' : '<span class="muted">—</span>'; };
+  return `<details class="rep-hist"><summary class="link small">Payment history</summary>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Month</th>${cols.map(c => `<th>${h(c.name)}</th>`).join('')}</tr></thead><tbody>
+    ${months.map(m => `<tr><td>${fmtDate(m + '-01', { month: 'short', year: 'numeric' })}</td>${cols.map(c => `<td>${cell(m, c)}</td>`).join('')}</tr>`).join('')}
+    </tbody></table></div><p class="muted small">The date shows when each payment was ticked off. Tap a payment above to change its date or amount.</p></details>`;
+}
+function bindRepay(root, L, rerender) {
+  const key = () => lsh.month || monthKey();
+  root.querySelectorAll('[data-rep-setup]').forEach(b => b.onclick = () => loanSetup(L));
+  root.querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { lsh.month = shiftMonth(key(), Number(b.dataset.lm)); rerender(); });
+  const mi = root.querySelector('[data-lmonth]');
+  if (mi) mi.onchange = e => { if (e.target.value) { lsh.month = e.target.value > monthKey() ? monthKey() : e.target.value; rerender(); } };
+  root.querySelectorAll('[data-share-pay]').forEach(b => b.onclick = async () => {
+    const r = (L.repayers || []).find(x => x.id === b.dataset.sharePay);
+    if (!r || shareRows(L, key()).find(x => x.r.id === r.id)?.share) return;
+    const me = pref('me');
+    state.loanShares ||= [];
+    state.loanShares.push({ id: uid(), loanId: L.id, repayerId: r.id, partnerId: r.partnerId || '', name: repName(r), month: key(), amount: Number(r.amount) || 0, paidDate: todayISO(), markedBy: state.partners.some(p => p.id === me) ? me : '', note: '' });
+    await save(); toast(`${repName(r)}: ${fmtMonth(key())} marked as paid`, 'good'); rerender();
+  });
+  root.querySelectorAll('[data-share-edit]').forEach(b => b.onclick = () => shareForm(state.loanShares.find(x => x.id === b.dataset.shareEdit), rerender));
+}
+function shareForm(x, rerender) {
+  if (!x) return;
+  const { root, close } = openModal(`${x.name || pName(x.partnerId)}: ${fmtMonth(x.month)}`, `
+    <form class="form">
+      <div class="two"><label>Date paid<input type="date" name="paidDate" value="${h(x.paidDate)}" required></label><label>Amount<input type="number" step="0.01" inputmode="decimal" name="amount" value="${h(x.amount)}" required></label></div>
+      <label>Note<input name="note" value="${h(x.note || '')}" placeholder="e.g. paid by EFT, paid two months at once"></label>
+      <div class="form-actions"><button type="button" class="btn danger ghost" data-del>${icon('x')}<span>Not paid</span></button><span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
+    </form>`);
+  const form = root.querySelector('form');
+  form.onsubmit = async ev => {
+    ev.preventDefault();
+    const v = formData(form), i = state.loanShares.findIndex(y => y.id === x.id);
+    if (i >= 0) state.loanShares[i] = { ...x, ...v, amount: Number(v.amount) || 0 };
+    await save(); close(); toast('Payment saved', 'good'); rerender();
+  };
+  root.querySelector('[data-del]').onclick = async () => {
+    if (!(await confirmBox(`Mark ${x.name || 'this person'} as not paid for ${fmtMonth(x.month)}?`, 'Mark not paid'))) return;
+    state.loanShares = state.loanShares.filter(y => y.id !== x.id);
+    await save(); close(); toast('Marked as not paid', 'good'); rerender();
+  };
 }
 function loanPayForm(existing, loanId) {
   const isNew = !existing, loans = state.loans || [];

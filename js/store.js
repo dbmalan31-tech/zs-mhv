@@ -74,7 +74,7 @@ function defaults() {
     partners, categories, budget, goals, documents: applyPart91(documents), refs, docsVersion: PART91_VERSION,
     expenses: [], deposits: [], flights: [], tach: [],
     loan: { lender: '', principal: 0, rate: 11.75, monthlyPayment: 0, startDate: t, balanceOverride: null, balanceOverrideDate: '' },
-    loans: [], loanPayments: [], snags: [], bookings: [], devices: [], tombstones: {},
+    loans: [], loanPayments: [], loanShares: [], snags: [], bookings: [], devices: [], tombstones: {},
     maintenance: forecastItems(), running: runningDefaults()
   };
   // stable ids so two freshly set-up phones don't duplicate the starter lists when they first sync
@@ -90,7 +90,7 @@ export const onChange = fn => listeners.add(fn);
 // ---- change tracking for sync ----
 // Every record in these lists carries _u (last-changed time). Deleting a record leaves a tombstone,
 // so a deletion on one phone also removes it on the others.
-export const COLLECTIONS = ['partners', 'categories', 'budget', 'goals', 'documents', 'refs', 'expenses', 'deposits', 'flights', 'loans', 'loanPayments', 'maintenance', 'tach', 'snags', 'bookings', 'devices'];
+export const COLLECTIONS = ['partners', 'categories', 'budget', 'goals', 'documents', 'refs', 'expenses', 'deposits', 'flights', 'loans', 'loanPayments', 'loanShares', 'maintenance', 'tach', 'snags', 'bookings', 'devices'];
 export const SINGLES = ['settings', 'loan', 'running'];
 const snap = new Map();
 // _by (partner set on this phone) and _dev (this phone's id) say who made the last change
