@@ -184,36 +184,93 @@ function clearTicks() {
 // a sleeping phone can delay the timer: check again whenever the app comes back to the front
 document.addEventListener('visibilitychange', () => { if (!document.hidden && tickAt && Date.now() - tickAt >= TICK_MS) clearTicks(); });
 loadTicks();
+// Groups inside each tab. A card can name its own group (set in the card editor); otherwise the built-in
+// POH cards go where this map puts them, and anything else lands in "More cards" at the end.
+const GROUPS = {
+  limits: [['Loading', 'ZS-MHV & loading', ['poh-mhv-diff', 'poh-mhv-loading', 'poh-weights']], ['Speeds', 'Speeds', ['poh-airspeeds', 'poh-opspeeds', 'poh-stall']], ['Engine', 'Engine, fuel & oil', ['poh-engine', 'poh-fluids']], ['Aerobatics', 'Aerobatics', ['poh-ops', 'poh-aero']]],
+  normal: [['Before flight', 'Before flight', ['poh-preflight', 'poh-beforestart', 'poh-start', 'poh-flooded', 'poh-beforeto']], ['Take-off', 'Take-off & climb', ['poh-takeoff', 'poh-takeoffshort', 'poh-climb']], ['Cruise', 'Cruise & aerobatics', ['poh-cruise', 'poh-aerobatics']], ['Landing', 'Descent, landing & shutdown', ['poh-descent', 'poh-landing', 'poh-landingshort', 'poh-shutdown']]],
+  emergency: [['Fire', 'Fire', ['poh-em-firestart', 'poh-em-fireflight', 'poh-em-elecfire']], ['Engine', 'Engine & propeller', ['poh-em-efato', 'poh-em-restart', 'poh-em-partial', 'poh-em-oil', 'poh-em-prop']], ['Landing', 'Landing & exit', ['poh-em-precaution', 'poh-em-forced', 'poh-em-ditch', 'poh-em-bailout']], ['Spin', 'Spin & stall', ['poh-em-stall', 'poh-em-spin', 'poh-em-invspin']], ['Other', 'Electrical, instruments & overstress', ['poh-em-alt', 'poh-em-static', 'poh-em-overstress']]],
+  other: []
+};
+const groupNames = sec => [...(GROUPS[sec] || []).map(g => g[1]), ...new Set(state.refs.filter(r => (r.section || 'other') === sec && r.group).map(r => r.group))].filter((v, i, a) => a.indexOf(v) === i);
+function groupsFor(sec, list) {
+  const out = (GROUPS[sec] || []).map(([chip, name, ids]) => ({ chip, name, cards: list.filter(r => r.group ? r.group === name : ids.includes(r.id)) }));
+  const placed = new Set(out.flatMap(g => g.cards.map(r => r.id)));
+  for (const r of list) if (!placed.has(r.id) && r.group) { let g = out.find(x => x.name === r.group); if (!g) out.push(g = { chip: r.group, name: r.group, cards: [] }); g.cards.push(r); placed.add(r.id); }
+  const rest = list.filter(r => !placed.has(r.id));
+  if (rest.length) out.push({ chip: out.length ? 'More' : '', name: out.length ? 'More cards' : '', cards: rest });
+  return out.filter(g => g.cards.length);
+}
+let refOpen = '', refQ = '';
+const refFiles = {}; // card id → its attached-file buttons, worked out once per render
+const SEC_LABEL = Object.fromEntries(SECTIONS);
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const mark = (text, q) => { const t = h(text); return q ? t.replace(new RegExp(esc(h(q)), 'gi'), m => `<mark>${m}</mark>`) : t; };
+const matches = (q, ...v) => v.some(x => x && String(x).toLowerCase().includes(q));
+
+function cardHTML(r, { open, q = '', only = null, showSec = false } = {}) {
+  const isCheck = r.kind === 'checklist', done = ticks[r.id] || new Set(), em = r.section === 'emergency';
+  const items = only || r.items;
+  const body = isCheck
+    ? `<ol class="checklist">${items.map(i => `<li class="${done.has(i.id) ? 'done' : ''}"><button class="ck-row" data-tick="${r.id}" data-item="${i.id}"><span class="ck-box">${icon('check')}</span><span class="ck-n">${r.items.indexOf(i) + 1}</span><span class="ck-label">${mark(i.label, q)}</span><span class="ck-dots"></span><span class="ck-val">${mark(i.value, q)}</span></button></li>`).join('')}</ol>`
+    : `<dl class="ref-list">${items.map(i => `<dt>${mark(i.label, q)}</dt><dd class="${i.value ? '' : 'missing'}">${i.value ? mark(i.value, q).replace(/\n/g, '<br>') : 'not set'}</dd>`).join('')}</dl>`;
+  const prog = isCheck && done.size ? `<span class="ref-prog">${done.size}/${r.items.length}</span>` : '';
+  return `<article class="card ref-card ${em ? 'emergency' : ''} ${isCheck ? 'is-checklist' : ''} ${open ? '' : 'folded'}" id="ref-${r.id}">
+    <header class="card-head"><button class="ref-fold" data-fold="${r.id}" aria-expanded="${open ? 'true' : 'false'}"><h3>${showSec ? `<span class="ref-sec">${h(SEC_LABEL[r.section] || '')}</span>` : ''}${mark(r.title, q)}</h3>${prog}<span class="ref-chev">${icon('chevron')}</span></button>
+      <span class="ref-actions">${r.page ? `<span class="page-ref">${h(r.page)}</span>` : ''}${isCheck && done.size ? `<button class="btn small ghost" data-reset="${r.id}">Reset ${done.size}/${r.items.length}</button>` : ''}${refEdit ? `<button class="icon-btn" data-ref="${r.id}" aria-label="Edit ${h(r.title)}">${icon('edit')}</button>` : ''}</span></header>
+    <div class="ref-body">
+      ${body}
+      ${only && only.length < r.items.length ? `<button class="btn small ghost" data-whole="${r.id}">Show the whole card (${r.items.length} lines)</button>` : ''}
+      ${r.notes && !only ? `<p class="ref-note">${mark(r.notes, q).replace(/\n/g, '<br>')}</p>` : ''}
+      ${refFiles[r.id] ? `<div class="ref-files">${refFiles[r.id]}</div>` : ''}
+    </div>
+  </article>`;
+}
+function groupsHTML() {
+  const list = state.refs.filter(r => (r.section || 'other') === refTab);
+  if (!list.length) return emptyState('No cards here yet', 'Tap “Edit”, then “Add card” to add one.');
+  const fold = list.length > 3, groups = groupsFor(refTab, list);
+  return `${groups.length > 1 ? `<nav class="ref-jump ${refTab === 'emergency' ? 'em' : ''}">${groups.map((g, i) => `<a href="#/reference" data-group="${i}">${h(g.chip)}</a>`).join('')}</nav>` : ''}
+    ${groups.map((g, i) => `<section class="ref-group" id="ref-group-${i}">${g.name ? `<h4 class="group-title ${refTab === 'emergency' ? 'em' : ''}">${h(g.name)} <span>${g.cards.length}</span></h4>` : ''}
+      <div class="ref-grid">${g.cards.map(r => cardHTML(r, { open: !fold || refOpen === r.id })).join('')}</div></section>`).join('')}`;
+}
+function resultsHTML(q) {
+  const hits = [];
+  for (const r of state.refs) {
+    const whole = matches(q, r.title, r.notes, r.page);
+    const lines = r.items.filter(i => matches(q, i.label, i.value));
+    if (whole || lines.length) hits.push({ r, only: whole ? null : lines, score: (matches(q, r.title) ? 2 : 0) + lines.length / 100 });
+  }
+  if (!hits.length) return `<p class="muted ref-none">Nothing matches “${h(q)}”. Try a shorter word, such as “oil”, “fire” or “Vne”.</p>`;
+  const order = SECTIONS.map(s => s[0]);
+  hits.sort((a, b) => order.indexOf(a.r.section) - order.indexOf(b.r.section));
+  return `<p class="muted small">${hits.length} card${hits.length === 1 ? '' : 's'} across all tabs</p>
+    <div class="ref-grid">${hits.map(x => cardHTML(x.r, { open: true, q, only: x.only, showSec: true })).join('')}</div>`;
+}
+const bodyHTML = () => refQ.trim().length >= 2 ? resultsHTML(refQ.trim().toLowerCase()) : groupsHTML();
+
 export const reference = {
   title: 'Quick reference',
   action: () => `<button class="btn cockpit-btn" data-act="cockpit">${icon('moon')}<span>Cockpit</span></button><button class="btn" data-act="ref-edit">${icon(refEdit ? 'check' : 'edit')}<span data-ref-edit-label>Edit</span></button>${refEdit ? `<button class="btn primary" data-act="add-ref">${icon('plus')}<span>Add card</span></button>` : ''}`,
   async render(params) {
-    if (params.tab && SECTIONS.some(([k]) => k === params.tab)) refTab = params.tab;
-    const list = state.refs.filter(r => (r.section || 'other') === refTab);
-    const cards = await Promise.all(list.map(async r => {
-      const fileLinks = await Promise.all((r.fileIds || []).map(async id => { const f = await fileGet(id); return f ? `<button class="btn small ghost" data-view="${id}">${icon(fileIcon(f.type))}<span>${h(f.name)}</span></button>` : ''; }));
-      const isCheck = r.kind === 'checklist';
-      const done = ticks[r.id] || new Set();
-      const body = isCheck
-        ? `<ol class="checklist">${r.items.map((i, n) => `<li class="${done.has(i.id) ? 'done' : ''}"><button class="ck-row" data-tick="${r.id}" data-item="${i.id}"><span class="ck-box">${icon('check')}</span><span class="ck-n">${n + 1}</span><span class="ck-label">${h(i.label)}</span><span class="ck-dots"></span><span class="ck-val">${h(i.value)}</span></button></li>`).join('')}</ol>`
-        : `<dl class="ref-list">${r.items.map(i => `<dt>${h(i.label)}</dt><dd class="${i.value ? '' : 'missing'}">${i.value ? h(i.value).replace(/\n/g, '<br>') : 'not set'}</dd>`).join('')}</dl>`;
-      return `<article class="card ref-card ${r.section === 'emergency' ? 'emergency' : ''} ${isCheck ? 'is-checklist' : ''}" id="ref-${r.id}">
-        <header class="card-head"><h3>${h(r.title)}</h3><span class="ref-actions">${r.page ? `<span class="page-ref">${h(r.page)}</span>` : ''}${isCheck && done.size ? `<button class="btn small ghost" data-reset="${r.id}">Reset ${done.size}/${r.items.length}</button>` : ''}${refEdit ? `<button class="icon-btn" data-ref="${r.id}" aria-label="Edit ${h(r.title)}">${icon('edit')}</button>` : ''}</span></header>
-        ${body}
-        ${r.notes ? `<p class="ref-note">${h(r.notes).replace(/\n/g, '<br>')}</p>` : ''}
-        ${fileLinks.length ? `<div class="ref-files">${fileLinks.join('')}</div>` : ''}
-      </article>`;
+    if (params.tab && SECTIONS.some(([k]) => k === params.tab)) { refTab = params.tab; refQ = ''; }
+    if (params.card) { refOpen = params.card; refQ = ''; }
+    for (const k of Object.keys(refFiles)) delete refFiles[k];
+    await Promise.all(state.refs.filter(r => (r.fileIds || []).length).map(async r => {
+      const links = await Promise.all(r.fileIds.map(async id => { const f = await fileGet(id); return f ? `<button class="btn small ghost" data-view="${id}">${icon(fileIcon(f.type))}<span>${h(f.name)}</span></button>` : ''; }));
+      refFiles[r.id] = links.join('');
     }));
+    const list = state.refs.filter(r => (r.section || 'other') === refTab);
     return `
-    <div class="seg ref-tabs" role="tablist">${SECTIONS.map(([k, l]) => `<button role="tab" class="${refTab === k ? 'on' : ''} ${k === 'emergency' ? 'em' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
-    ${list.length > 2 ? `<nav class="ref-jump ${refTab === 'emergency' ? 'em' : ''}">${list.map(r => `<a href="#/reference" data-jump="${r.id}">${h(r.title.replace(/ \(.*\)$/, ''))}</a>`).join('')}</nav>` : ''}
+    <div class="seg ref-tabs" role="tablist">${SECTIONS.map(([k, l]) => `<button role="tab" class="${refTab === k && !refQ.trim() ? 'on' : ''} ${k === 'emergency' ? 'em' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
+    <div class="search ref-search">${icon('search')}<input type="search" data-ref-q value="${h(refQ)}" placeholder="Search all cards: oil, restart, Vne…" autocomplete="off" enterkeyhint="search" aria-label="Search the quick reference"></div>
     ${refTab === 'other' ? '' : `<p class="poh-note">${icon('book')}<span>From the Super Decathlon (8KCAB) POH, page references shown. Speeds in <b>MPH</b>. The FAA-approved AFM for ZS-MHV (S/N 599-80) takes precedence if it differs.</span></p>`}
-    ${list.some(r => r.kind === 'checklist') ? `<p class="muted small tick-note">Ticks clear automatically 15 minutes after the last tick.</p>` : ''}
-    ${cards.length ? `<div class="ref-grid">${cards.join('')}</div>` : emptyState('No cards here yet', 'Tap “Add card” to add one.')}`;
+    ${list.some(r => r.kind === 'checklist') ? `<p class="muted small tick-note">Tap a card's name to open it. Ticks clear automatically 15 minutes after the last tick.</p>` : ''}
+    <div data-ref-body>${bodyHTML()}</div>`;
   },
   mount(root, rerender, params = {}) {
     tickRerender = rerender;
-    if (params.tab) history.replaceState(null, '', '#/reference');
+    if (params.tab || params.card) history.replaceState(null, '', '#/reference');
     if (params.card) setTimeout(() => { const el = document.getElementById('ref-' + params.card); if (el) { el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); } }, 60);
     const cb = document.querySelector('[data-act="cockpit"]');
     if (cb) { cb.classList.toggle('on', pref('cockpit') === '1'); cb.onclick = () => { const on = pref('cockpit') !== '1'; pref('cockpit', on ? '1' : '0'); applyTheme(); keepAwake(on); toast(on ? 'Cockpit mode: dark, large text, screen stays on' : 'Cockpit mode off', 'good'); rerender(); }; }
@@ -221,25 +278,44 @@ export const reference = {
     const lbl = document.querySelector('[data-ref-edit-label]'); if (lbl) lbl.textContent = refEdit ? 'Done' : 'Edit';
     document.querySelector('[data-act="ref-edit"]')?.addEventListener('click', () => { refEdit = !refEdit; rerender(); });
     document.querySelector('[data-act="add-ref"]')?.addEventListener('click', () => refForm(null, refTab));
-    root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { refTab = b.dataset.tab; window.scrollTo(0, 0); rerender(); });
-    root.querySelectorAll('[data-ref]').forEach(b => b.onclick = () => refForm(state.refs.find(r => r.id === b.dataset.ref)));
-    root.querySelectorAll('[data-view]').forEach(b => b.onclick = () => viewFile(b.dataset.view));
-    root.querySelectorAll('[data-jump]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById('ref-' + a.dataset.jump)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-    root.querySelectorAll('[data-tick]').forEach(b => b.onclick = () => {
-      const set = ticks[b.dataset.tick] ||= new Set();
-      const id = b.dataset.item;
-      set.has(id) ? set.delete(id) : set.add(id);
-      saveTicks();
-      const li = b.closest('li'); li.classList.toggle('done', set.has(id));
-      // keep the reset counter in step without a full re-render (keeps scroll position steady)
-      const card = b.closest('.ref-card'), total = card.querySelectorAll('.checklist li').length;
-      let rb = card.querySelector('[data-reset]');
-      if (!rb && set.size) { card.querySelector('.ref-actions').insertAdjacentHTML('afterbegin', `<button class="btn small ghost" data-reset="${b.dataset.tick}"></button>`); rb = card.querySelector('[data-reset]'); rb.onclick = resetHandler; }
-      if (rb) { rb.textContent = `Reset ${set.size}/${total}`; rb.hidden = !set.size; }
-      if (set.size === total) toast('Checklist complete', 'good');
-    });
-    const resetHandler = ev => { delete ticks[ev.currentTarget.dataset.reset]; saveTicks(); rerender(); };
-    root.querySelectorAll('[data-reset]').forEach(b => b.onclick = resetHandler);
+    root.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { refTab = b.dataset.tab; refQ = ''; window.scrollTo(0, 0); rerender(); });
+    const box = root.querySelector('[data-ref-body]'), qi = root.querySelector('[data-ref-q]');
+    const tabsOn = () => root.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === refTab && !refQ.trim()));
+    qi.oninput = () => { clearTimeout(qi._t); qi._t = setTimeout(() => { refQ = qi.value; box.innerHTML = bodyHTML(); tabsOn(); bindBody(); }, 150); };
+    qi.onkeydown = e => { if (e.key === 'Enter') qi.blur(); };
+    const resetHandler = ev => { delete ticks[ev.currentTarget.dataset.reset]; saveTicks(); box.innerHTML = bodyHTML(); bindBody(); };
+    function bindBody() {
+      box.querySelectorAll('[data-ref]').forEach(b => b.onclick = () => refForm(state.refs.find(r => r.id === b.dataset.ref)));
+      box.querySelectorAll('[data-view]').forEach(b => b.onclick = () => viewFile(b.dataset.view));
+      box.querySelectorAll('[data-group]').forEach(a => a.onclick = e => { e.preventDefault(); document.getElementById('ref-group-' + a.dataset.group)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+      box.querySelectorAll('[data-whole]').forEach(b => b.onclick = () => { const r = state.refs.find(x => x.id === b.dataset.whole); refTab = r.section || 'other'; refQ = ''; refOpen = r.id; rerender(); setTimeout(() => document.getElementById('ref-' + r.id)?.scrollIntoView({ block: 'start' }), 60); });
+      // tap a card's name: open it and fold the others in the tab (search results stay open)
+      box.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => {
+        const card = b.closest('.ref-card'), opening = card.classList.contains('folded');
+        if (refQ.trim().length >= 2 || box.querySelectorAll('.ref-card').length <= 3) return;
+        box.querySelectorAll('.ref-card').forEach(c => { c.classList.add('folded'); c.querySelector('[data-fold]').setAttribute('aria-expanded', 'false'); });
+        if (opening) { card.classList.remove('folded'); b.setAttribute('aria-expanded', 'true'); refOpen = b.dataset.fold; card.scrollIntoView({ block: 'nearest' }); const top = card.getBoundingClientRect().top; if (top < 120) card.scrollIntoView({ block: 'start' }); }
+        else refOpen = '';
+      });
+      box.querySelectorAll('[data-tick]').forEach(b => b.onclick = () => {
+        const set = ticks[b.dataset.tick] ||= new Set();
+        const id = b.dataset.item;
+        set.has(id) ? set.delete(id) : set.add(id);
+        saveTicks();
+        const li = b.closest('li'); li.classList.toggle('done', set.has(id));
+        // keep the counters in step without a full re-render (keeps scroll position steady)
+        const card = b.closest('.ref-card'), r = state.refs.find(x => x.id === b.dataset.tick), total = r.items.length;
+        let rb = card.querySelector('[data-reset]');
+        if (!rb && set.size) { card.querySelector('.ref-actions').insertAdjacentHTML('afterbegin', `<button class="btn small ghost" data-reset="${b.dataset.tick}"></button>`); rb = card.querySelector('[data-reset]'); rb.onclick = resetHandler; }
+        if (rb) { rb.textContent = `Reset ${set.size}/${total}`; rb.hidden = !set.size; }
+        let pg = card.querySelector('.ref-prog');
+        if (!pg) { card.querySelector('.ref-chev').insertAdjacentHTML('beforebegin', '<span class="ref-prog"></span>'); pg = card.querySelector('.ref-prog'); }
+        pg.textContent = `${set.size}/${total}`; pg.hidden = !set.size;
+        if (set.size === total) toast('Checklist complete', 'good');
+      });
+      box.querySelectorAll('[data-reset]').forEach(b => b.onclick = resetHandler);
+    }
+    bindBody();
   }
 };
 function refForm(existing, section = 'other') {
@@ -254,7 +330,8 @@ function refForm(existing, section = 'other') {
         <label>Section<select name="section">${SECTIONS.map(([k, l]) => `<option value="${k}" ${r.section === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label>Type<select name="kind"><option value="list" ${r.kind !== 'checklist' ? 'selected' : ''}>Reference list</option><option value="checklist" ${r.kind === 'checklist' ? 'selected' : ''}>Tick-off checklist</option></select></label>
       </div>
-      <label>POH / AFM page reference<input name="page" value="${h(r.page)}" placeholder="e.g. POH 3-9"></label>
+      <div class="two"><label>POH / AFM page reference<input name="page" value="${h(r.page)}" placeholder="e.g. POH 3-9"></label>
+        <label>Group<input name="group" value="${h(r.group || '')}" list="ref-groups" placeholder="Automatic"><datalist id="ref-groups">${groupNames(r.section || section).map(g => `<option value="${h(g)}">`).join('')}</datalist></label></div>
       <div class="field-label">Items (in order)</div>
       <div class="ref-items" data-items>${r.items.map(itemRow).join('')}</div>
       <button type="button" class="btn small" data-addi>${icon('plus')}<span>Add row</span></button>
@@ -272,11 +349,11 @@ function refForm(existing, section = 'other') {
   const form = root.querySelector('form');
   form.onsubmit = async ev => {
     ev.preventDefault();
-    const rec = { ...r, title: form.title.value.trim(), notes: form.notes.value.trim(), page: form.page.value.trim(), section: form.section.value, kind: form.kind.value,
+    const rec = { ...r, title: form.title.value.trim(), notes: form.notes.value.trim(), page: form.page.value.trim(), group: form.group.value.trim(), section: form.section.value, kind: form.kind.value,
       items: [...items.querySelectorAll('.ref-item')].map(el => ({ id: el.dataset.item, label: el.querySelector('[data-l]').value.trim(), value: el.querySelector('[data-v]').value.trim() })).filter(i => i.label || i.value) };
     await att.commit();
     if (isNew) state.refs.push(rec); else state.refs[state.refs.findIndex(x => x.id === r.id)] = rec;
-    refTab = rec.section;
+    refTab = rec.section; refOpen = rec.id; refQ = '';
     done = true; await save(); close(); toast('Saved', 'good');
   };
   root.querySelector('[data-del]')?.addEventListener('click', async () => {

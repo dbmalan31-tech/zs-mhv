@@ -671,3 +671,38 @@ body.route-home .topbar .icon-btn:hover { background: rgba(255,255,255,.12); col
 .rep-hist td, .rep-hist th { white-space: nowrap; }
 .card .stm-month { margin: 4px 0 10px; }
 .rep-list .grow .small { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* quick reference: folded cards, groups, search */
+.ref-search { margin: 2px 0 0; flex: none; }
+.ref-search input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 11px 0; font: inherit; color: inherit; outline: none; }
+.ref-search .ic { width: 18px; height: 18px; color: var(--muted); flex: none; }
+.ref-group { scroll-margin-top: calc(var(--safe-t) + 124px); display: flex; flex-direction: column; gap: 10px; }
+.ref-group + .ref-group { margin-top: 6px; }
+.group-title.em { color: var(--red); }
+.ref-grid { align-items: start; }
+.ref-card .card-head { gap: 8px; }
+.ref-fold { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; padding: 2px 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; }
+.ref-fold h3 { flex: 1; min-width: 0; margin: 0; }
+.ref-chev { flex: none; display: grid; place-items: center; transition: transform .15s; transform: rotate(90deg); color: var(--muted); }
+.ref-chev .ic { width: 18px; height: 18px; }
+.ref-card.folded .ref-chev { transform: none; }
+.ref-card.folded .ref-body, .ref-card.folded .ref-actions .btn { display: none; }
+.ref-card.folded { padding-top: 12px; padding-bottom: 12px; }
+.ref-card.folded .card-head { margin-bottom: 0; }
+.ref-card.emergency.folded { border-top: 0; border-left: 5px solid var(--red); }
+.ref-body { display: flex; flex-direction: column; gap: 10px; }
+.ref-prog { flex: none; font-size: .72rem; font-weight: 700; color: var(--ok); background: var(--ok-bg); border-radius: 999px; padding: 2px 8px; }
+.ref-sec { display: block; font-size: .68rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.view-reference mark { background: #ffe58a; color: inherit; border-radius: 3px; padding: 0 1px; }
+[data-theme="dark"] .view-reference mark, body.cockpit .view-reference mark { background: #6b5300; color: #fff; }
+.ref-none { padding: 20px 4px; }
+body.cockpit .view-reference .ref-search input { font-size: 1.15rem; }
+body.cockpit .view-reference .ref-jump a { font-size: 1rem; padding: 10px 16px; }
+body.cockpit .view-reference .group-title { font-size: .9rem; }
+.ref-card.folded .page-ref { display: none; }
+.ref-card.folded .ref-fold h3 { font-size: 1rem; }
+body.cockpit .view-reference .ref-card.folded .ref-fold h3 { font-size: 1.2rem; }
+.ref-card .card-head { flex-wrap: wrap; }
+.ref-fold { flex: 1 1 190px; }
+.ref-card .ref-actions { margin-left: auto; }
+.ref-card .page-ref { white-space: normal; }
