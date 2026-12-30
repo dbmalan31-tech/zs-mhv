@@ -44,18 +44,19 @@ function collect() {
   });
   const loans = !ex.inc.loan ? [] : s.loanPayments.filter(p => inR(p.date)).sort((a, b) => a.date.localeCompare(b.date)).map(p => {
     const L = (s.loans || []).find(l => l.id === p.loanId);
-    return { date: p.date, loan: L?.name || 'Loan', lender: L?.lender || '', amount: r2(p.amount), note: p.note || '', ref: p.id };
+    const paidBy = !p.paidBy ? 'Aircraft account' : p.paidBy.startsWith('name:') ? p.paidBy.slice(5) : (s.partners.find(x => x.id === p.paidBy)?.name || 'Partner');
+    return { date: p.date, loan: L?.name || 'Loan', lender: L?.lender || '', type: p.kind === 'capital' ? 'Capital payment' : 'Repayment', paidBy, fromAccount: !p.paidBy, amount: r2(p.amount), note: p.note || '', ref: p.id };
   });
   const ledger = [
     ...moneyIn.map(d => ({ date: d.date, dir: 'In', party: d.from, description: `${d.type}${d.month ? ' ' + d.month : ''}${d.note ? ': ' + d.note : ''}`, category: d.type, fund: d.flying && d.ownership ? 'Both funds' : d.flying ? 'Flying fund' : 'Ownership fund', excl: d.total, vat: 0, incl: d.total, signed: d.total, ref: d.ref })),
     ...moneyOut.map(e => ({ date: e.date, dir: 'Out', party: e.vendor, description: e.description || e.category, category: e.category, fund: e.fund, excl: e.excl, vat: e.vat, incl: e.incl, signed: -e.incl, ref: e.ref })),
-    ...loans.map(l => ({ date: l.date, dir: 'Out', party: l.lender || l.loan, description: `Loan repayment: ${l.loan}${l.note ? ' (' + l.note + ')' : ''}`, category: 'Loan repayment', fund: 'Ownership fund', excl: l.amount, vat: 0, incl: l.amount, signed: -l.amount, ref: l.ref }))
+    ...loans.filter(l => l.fromAccount).map(l => ({ date: l.date, dir: 'Out', party: l.lender || l.loan, description: `Loan ${l.type.toLowerCase()}: ${l.loan}${l.note ? ' (' + l.note + ')' : ''}`, category: 'Loan repayment', fund: 'Ownership fund', excl: l.amount, vat: 0, incl: l.amount, signed: -l.amount, ref: l.ref }))
   ].sort((a, b) => a.date.localeCompare(b.date) || (a.dir === b.dir ? 0 : a.dir === 'In' ? -1 : 1));
   const sum = (a, k) => r2(a.reduce((t, x) => t + (Number(x[k]) || 0), 0));
   const byCat = {};
   for (const e of moneyOut) { const c = byCat[e.category] ||= { category: e.category, fund: e.fund, n: 0, excl: 0, vat: 0, incl: 0 }; c.n++; c.excl += e.excl; c.vat += e.vat; c.incl += e.incl; }
   const cats = Object.values(byCat).map(c => ({ ...c, excl: r2(c.excl), vat: r2(c.vat), incl: r2(c.incl) })).sort((a, b) => b.incl - a.incl);
-  const tot = { in: sum(moneyIn, 'total'), inOwn: sum(moneyIn, 'ownership'), inFly: sum(moneyIn, 'flying'), outIncl: sum(moneyOut, 'incl'), outExcl: sum(moneyOut, 'excl'), vat: sum(moneyOut, 'vat'), loans: sum(loans, 'amount') };
+  const tot = { in: sum(moneyIn, 'total'), inOwn: sum(moneyIn, 'ownership'), inFly: sum(moneyIn, 'flying'), outIncl: sum(moneyOut, 'incl'), outExcl: sum(moneyOut, 'excl'), vat: sum(moneyOut, 'vat'), loans: sum(loans.filter(l => l.fromAccount), 'amount') };
   tot.net = r2(tot.in - tot.outIncl - tot.loans);
   return { from, to, moneyIn, moneyOut, loans, ledger, cats, tot };
 }
@@ -118,7 +119,7 @@ function toXLSX(d) {
   sheets.push(['Summary', [
     [B(`${state.settings.aircraft || 'ZS-MHV'} accounts`), ''], ['Period', periodLabel(d)], ['Created', fmtDate(todayISO())], ['VAT registered', state.settings.vatRegistered ? 'Yes' : 'No'], [],
     [B('Money in'), ''], ['Ownership fund', N(d.tot.inOwn)], ['Flying fund', N(d.tot.inFly)], [B('Total in'), N(d.tot.in, true)], [],
-    [B('Money out'), ''], ['Expenses excl VAT', N(d.tot.outExcl)], ['VAT on expenses', N(d.tot.vat)], ['Expenses incl VAT', N(d.tot.outIncl)], ...(ex.inc.loan ? [['Loan repayments', N(d.tot.loans)]] : []), [B('Total out'), N(r2(d.tot.outIncl + d.tot.loans), true)], [],
+    [B('Money out'), ''], ['Expenses excl VAT', N(d.tot.outExcl)], ['VAT on expenses', N(d.tot.vat)], ['Expenses incl VAT', N(d.tot.outIncl)], ...(ex.inc.loan ? [['Loan payments from the account', N(d.tot.loans)]] : []), [B('Total out'), N(r2(d.tot.outIncl + d.tot.loans), true)], [],
     [B('Net (in − out)'), N(d.tot.net, true)], [],
     [B('Expenses by category'), B('Fund'), B('Count'), B('Excl VAT'), B('VAT'), B('Incl VAT')],
     ...d.cats.map(c => [c.category, c.fund, I(c.n), N(c.excl), N(c.vat), N(c.incl)])
@@ -126,7 +127,7 @@ function toXLSX(d) {
   sheets.push(['Ledger', [LEDGER_HEAD.map(B), ...d.ledger.map(x => [D(x.date), x.dir, x.party, x.description, x.category, x.fund, N(x.excl), N(x.vat), N(x.incl), N(x.signed), x.ref])], [12, 8, 22, 40, 20, 16, 14, 12, 14, 16, 16]]);
   if (ex.inc.in) sheets.push(['Money in', [['Date', 'For month', 'From', 'Type', 'Ownership fund', 'Flying fund', 'Total', 'Note', 'Reference'].map(B), ...d.moneyIn.map(x => [D(x.date), x.month, x.from, x.type, N(x.ownership), N(x.flying), N(x.total), x.note, x.ref])], [12, 10, 20, 22, 15, 13, 13, 30, 16]]);
   if (ex.inc.out) sheets.push(['Money out', [['Date', 'Paid to', 'Description', 'Category', 'Fund', 'Excl VAT', 'VAT', 'Incl VAT', 'Slips', 'Notes', 'Reference'].map(B), ...d.moneyOut.map(x => [D(x.date), x.vendor, x.description, x.category, x.fund, N(x.excl), N(x.vat), N(x.incl), I(x.slips), x.notes, x.ref])], [12, 22, 34, 20, 16, 13, 11, 13, 7, 30, 16]]);
-  if (ex.inc.loan) sheets.push(['Loan repayments', [['Date', 'Loan', 'Lender', 'Amount', 'Note', 'Reference'].map(B), ...d.loans.map(x => [D(x.date), x.loan, x.lender, N(x.amount), x.note, x.ref])], [12, 22, 22, 14, 30, 16]]);
+  if (ex.inc.loan) sheets.push(['Loan repayments', [['Date', 'Loan', 'Lender', 'Type', 'Paid by', 'Amount', 'Note', 'Reference'].map(B), ...d.loans.map(x => [D(x.date), x.loan, x.lender, x.type, x.paidBy, N(x.amount), x.note, x.ref])], [12, 22, 22, 16, 20, 14, 30, 16]]);
   const ns = 'http://schemas.openxmlformats.org';
   const files = [
     { name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="${ns}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>` },
@@ -169,13 +170,13 @@ function reportHTML(d) {
     <table class="sum"><tbody>
       ${ex.inc.in ? `<tr><td>Money in: ownership fund</td><td class="n">${m(d.tot.inOwn)}</td></tr><tr><td>Money in: flying fund</td><td class="n">${m(d.tot.inFly)}</td></tr><tr class="b"><td>Total money in</td><td class="n">${m(d.tot.in)}</td></tr>` : ''}
       ${ex.inc.out ? `<tr><td>Expenses excl VAT</td><td class="n">${m(d.tot.outExcl)}</td></tr><tr><td>VAT on expenses</td><td class="n">${m(d.tot.vat)}</td></tr><tr class="b"><td>Expenses incl VAT</td><td class="n">${m(d.tot.outIncl)}</td></tr>` : ''}
-      ${ex.inc.loan ? `<tr class="b"><td>Loan repayments</td><td class="n">${m(d.tot.loans)}</td></tr>` : ''}
+      ${ex.inc.loan ? `<tr class="b"><td>Loan payments from the account</td><td class="n">${m(d.tot.loans)}</td></tr>` : ''}
       <tr class="b big"><td>Net (in − out)</td><td class="n">${m(d.tot.net)}</td></tr>
     </tbody></table>
     ${ex.inc.out && d.cats.length ? `<h2>Expenses by category</h2>${tbl(['Category', 'Fund', 'Count', 'Excl VAT', 'VAT', 'Incl VAT'], d.cats.map(c => [h(c.category), h(c.fund), c.n, m(c.excl), m(c.vat), m(c.incl)]), [2, 3, 4, 5])}` : ''}
     ${ex.inc.in ? `<h2>Money in</h2>${tbl(['Date', 'From', 'Type', 'Ownership', 'Flying', 'Total'], d.moneyIn.map(x => [h(fmtDate(x.date)), h(x.from), h(x.type + (x.month ? ' ' + x.month : '') + (x.note ? ': ' + x.note : '')), m(x.ownership), m(x.flying), m(x.total)]), [3, 4, 5])}` : ''}
     ${ex.inc.out ? `<h2>Money out</h2>${tbl(['Date', 'Paid to', 'Description', 'Category', 'Excl VAT', 'VAT', 'Incl VAT'], d.moneyOut.map(x => [h(fmtDate(x.date)), h(x.vendor), h(x.description), h(x.category), m(x.excl), m(x.vat), m(x.incl)]), [4, 5, 6])}` : ''}
-    ${ex.inc.loan && d.loans.length ? `<h2>Loan repayments</h2>${tbl(['Date', 'Loan', 'Lender', 'Amount'], d.loans.map(x => [h(fmtDate(x.date)), h(x.loan), h(x.lender), m(x.amount)]), [3])}` : ''}
+    ${ex.inc.loan && d.loans.length ? `<h2>Loan repayments</h2>${tbl(['Date', 'Loan', 'Type', 'Paid by', 'Amount'], d.loans.map(x => [h(fmtDate(x.date)), h(x.loan), h(x.type), h(x.paidBy), m(x.amount)]), [4])}` : ''}
   </div>`;
 }
 function printReport(d) {

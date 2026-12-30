@@ -56,7 +56,7 @@ function rawBalances(s, upTo = '9999-12-31') {
   for (const e of s.expenses) if (e.date <= upTo) {
     if (categoryFund(s, e.categoryId) === 'flying') fly.out += Number(e.amount) || 0; else own.out += Number(e.amount) || 0;
   }
-  const loanOut = s.settings.loanFromAccount ? sum(s.loanPayments.filter(p => p.date <= upTo), p => p.amount) : 0;
+  const loanOut = s.settings.loanFromAccount ? sum(s.loanPayments.filter(p => p.date <= upTo && fromAccount(p)), p => p.amount) : 0;
   own.out += loanOut;
   return { own, fly, loanOut };
 }
@@ -78,7 +78,7 @@ export function balances(s) {
 export function monthSummary(s, key) {
   const exp = s.expenses.filter(e => monthKey(e.date) === key);
   const dep = s.deposits.filter(d => (d.month || monthKey(d.date)) === key);
-  const loan = s.settings.loanFromAccount ? s.loanPayments.filter(p => monthKey(p.date) === key) : [];
+  const loan = s.settings.loanFromAccount ? s.loanPayments.filter(p => monthKey(p.date) === key && fromAccount(p)) : [];
   return {
     spent: sum(exp, e => e.amount) + sum(loan, p => p.amount),
     received: sum(dep, d => (Number(d.ownership) || 0) + (Number(d.flying) || 0)),
@@ -177,12 +177,20 @@ export const goalCalcs = s => s.goals.map(g => goalCalc(g, s));
 // Interest compounds monthly at rate/12. Balance is rolled forward from the start (or from the
 // override balance from a bank statement) through each recorded payment to today.
 export const loanPays = (s, L) => s.loanPayments.filter(p => p.loanId === L.id);
+// Who paid: empty means from the aircraft account; otherwise a partner id or "name:<name>" for someone else.
+export const fromAccount = p => !p.paidBy;
+// A capital payment goes straight off the capital. With capFrom 'start' no interest is ever charged on that
+// amount: it counts as if it was off the loan from the start (or from the bank statement date, if one is set).
+export const isCapital = p => p.kind === 'capital';
+const backdated = p => isCapital(p) && p.capFrom === 'start';
 export function loanStatus(s, L) {
   const r = (Number(L.rate) || 0) / 100 / 12;
   let bal, from;
   if (L.balanceOverride !== null && L.balanceOverride !== '' && L.balanceOverrideDate) { bal = Number(L.balanceOverride); from = L.balanceOverrideDate; }
   else { bal = Number(L.principal) || 0; from = L.startDate || todayISO(); }
-  const pays = loanPays(s, L).filter(p => p.date >= from).sort((a, b) => a.date.localeCompare(b.date));
+  const all = loanPays(s, L).filter(p => p.date >= from);
+  bal -= sum(all.filter(backdated), p => p.amount);
+  const pays = all.filter(p => !backdated(p)).sort((a, b) => a.date.localeCompare(b.date));
   let interestPaid = 0, last = from;
   for (const p of pays) {
     const m = Math.max(0, monthsBetween(last, p.date));
@@ -196,11 +204,11 @@ export function loanStatus(s, L) {
   const accrued = Math.max(0, bal) * (Math.pow(1 + r, Math.max(0, monthsBetween(last, todayISO()))) - 1);
   bal = Math.max(0, bal) + accrued; // outstanding today = capital + interest accrued since the last payment
   const pmt = Number(L.monthlyPayment) || 0;
-  const totalPaid = sum(loanPays(s, L), p => p.amount);
+  const totalPaid = sum(loanPays(s, L), p => p.amount), capitalPaid = sum(loanPays(s, L).filter(isCapital), p => p.amount);
   const proj = projectLoan(bal, r, pmt);
   const startBal = (L.balanceOverride !== null && L.balanceOverride !== '' && L.balanceOverrideDate) ? Number(L.balanceOverride) : Number(L.principal) || 0;
   return {
-    balance: bal, accrued, totalPaid, interestPaid: Math.max(0, interestPaid),
+    balance: bal, accrued, totalPaid, capitalPaid, interestPaid: Math.max(0, interestPaid),
     monthsLeft: proj.months, payoffDate: proj.payoffDate, totalInterestLeft: proj.interest, neverPaysOff: proj.never,
     pctPaid: (Number(L.principal) || 0) > 0 ? Math.min(100, Math.max(0, (1 - bal / Number(L.principal)) * 100)) : 0,
     monthlyRate: r, startBal

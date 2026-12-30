@@ -863,7 +863,7 @@ export const loan = {
   title: params => (params?.id && loanById(params.id)?.name) || 'Loans',
   action: params => {
     const L = params?.id && loanById(params.id);
-    return L ? `<button class="btn primary" data-act="loan-pay">${icon('plus')}<span>Record payment</span></button><button class="btn" data-act="loan-edit">${icon('edit')}<span>Edit loan</span></button>`
+    return L ? `<button class="btn primary" data-act="loan-pay">${icon('plus')}<span>Record payment</span></button><button class="btn" data-act="loan-cap">${icon('bank')}<span>Capital payment</span></button><button class="btn" data-act="loan-edit">${icon('edit')}<span>Edit loan</span></button>`
       : `<button class="btn primary" data-act="loan-add">${icon('plus')}<span>Add loan</span></button>${(state.loans || []).length ? `<button class="btn" data-act="loan-pay">${icon('bank')}<span>Record payment</span></button>` : ''}`;
   },
   render(params = {}) {
@@ -895,6 +895,7 @@ export const loan = {
     document.querySelectorAll('[data-act="loan-add"]').forEach(b => b.onclick = () => loanSetup());
     document.querySelectorAll('[data-act="loan-edit"]').forEach(b => b.onclick = () => loanSetup(L));
     document.querySelectorAll('[data-act="loan-pay"]').forEach(b => b.onclick = () => loanPayForm(null, L?.id));
+    document.querySelectorAll('[data-act="loan-cap"]').forEach(b => b.onclick = () => loanPayForm(null, L?.id, { kind: 'capital', amount: '' }));
     root.querySelectorAll('[data-loan-edit]').forEach(b => b.onclick = () => loanSetup(loanById(b.dataset.loanEdit)));
     root.querySelectorAll('[data-lp]').forEach(b => b.onclick = () => loanPayForm(state.loanPayments.find(p => p.id === b.dataset.lp)));
     if (L) bindRepay(root, L, rerender);
@@ -928,6 +929,7 @@ function loanDetail(L) {
           <dt>Paid off by</dt><dd>${st.payoffDate ? fmtDate(st.payoffDate, { month: 'long', year: 'numeric' }) : '—'}</dd>
           <dt>Interest still to pay</dt><dd>${isFinite(st.totalInterestLeft) ? money(st.totalInterestLeft, { dec: 0 }) : '—'}</dd>
           <dt>Total repaid so far</dt><dd>${money(st.totalPaid)}</dd>
+          ${st.capitalPaid ? `<dt>of which capital payments</dt><dd>${money(st.capitalPaid)}</dd>` : ''}
           <dt>Interest charged so far</dt><dd>${money(st.interestPaid)}</dd>
           ${st.accrued > 1 ? `<dt>Incl. interest since last payment</dt><dd>${money(st.accrued)}</dd>` : ''}
         </dl>
@@ -945,7 +947,8 @@ function loanDetail(L) {
       ${what.schedule.map(r => `<tr><td>${fmtMonth(r.date)}</td><td>${moneyShort(r.interest)}</td><td>${moneyShort(r.principal)}</td><td>${moneyShort(r.balance)}</td></tr>`).join('')}
       </tbody></table></div></details>
     <h4 class="group-title">Payments made <span>${pays.length}</span></h4>
-    ${pays.length ? `<ul class="list card flush">${pays.map(p => `<li><button class="row" data-lp="${p.id}">${icon('bank')}<span class="grow"><b>${fmtDate(p.date)}</b><span class="muted small">${h(p.note || 'Repayment')}</span></span><span class="amt">${money(p.amount)}</span></button></li>`).join('')}</ul>` : `<p class="muted">No payments recorded yet.</p>`}`;
+    ${pays.length ? `<ul class="list card flush">${pays.map(p => `<li><button class="row" data-lp="${p.id}">${icon('bank')}<span class="grow"><b>${fmtDate(p.date)}</b><span class="muted small">${payKind(p)} · ${h(payerName(p))}${p.note ? ' · ' + h(p.note) : ''}</span></span><span class="amt">${money(p.amount)}</span></button></li>`).join('')}</ul>` : `<p class="muted">No payments recorded yet.</p>`}
+    ${pays.length ? (() => { const by = {}; for (const p of pays) { const k = payerName(p); by[k] = (by[k] || 0) + (Number(p.amount) || 0); } const rows = Object.entries(by).sort((a, b) => b[1] - a[1]); return rows.length > 1 || pays.some(p => p.paidBy) ? `<section class="card"><h3>Paid by each person</h3><dl class="kv">${rows.map(([n, v]) => `<dt>${h(n)}</dt><dd>${money(v)}</dd>`).join('')}</dl><p class="muted small">All payments on this loan, repayments and capital together.</p></section>` : ''; })() : ''}`;
 }
 function whatIfHTML(st, w) {
   if (w.never) return `<dt>Result</dt><dd class="neg">Repayment does not cover the interest</dd>`;
@@ -1130,24 +1133,54 @@ function shareForm(x, rerender) {
     await save(); close(); toast('Marked as not paid', 'good'); rerender();
   };
 }
-function loanPayForm(existing, loanId) {
+export const payerName = p => !p.paidBy ? 'Aircraft account' : p.paidBy.startsWith('name:') ? p.paidBy.slice(5) : (state.partners.find(x => x.id === p.paidBy)?.name || 'A partner');
+const payKind = p => p.kind === 'capital' ? (p.capFrom === 'start' ? 'Capital payment, no interest' : 'Capital payment') : 'Repayment';
+function loanPayForm(existing, loanId, preset = {}) {
   const isNew = !existing, loans = state.loans || [];
   if (isNew && !loans.length) return toast('Add a loan first', 'warn');
   const lid = existing?.loanId || loanId || loans[0].id;
-  const p = existing || { id: uid(), loanId: lid, date: todayISO(), amount: loanById(lid)?.monthlyPayment || '', note: '' };
+  const p = existing || { id: uid(), loanId: lid, date: todayISO(), amount: loanById(lid)?.monthlyPayment || '', note: '', kind: 'regular', capFrom: 'date', paidBy: '', ...preset };
+  const others = L => (L?.repayers || []).filter(r => !r.partnerId && r.name).map(r => r.name);
+  const payerOpts = (L, cur) => {
+    const names = [...new Set([...others(L), ...(cur?.startsWith('name:') ? [cur.slice(5)] : [])])];
+    return `<option value="" ${!cur ? 'selected' : ''}>The aircraft account</option>
+      <optgroup label="A partner">${state.partners.map(x => `<option value="${x.id}" ${cur === x.id ? 'selected' : ''}>${h(x.name)}</option>`).join('')}</optgroup>
+      ${names.length ? `<optgroup label="Someone else">${names.map(n => `<option value="name:${h(n)}" ${cur === 'name:' + n ? 'selected' : ''}>${h(n)}</option>`).join('')}</optgroup>` : ''}
+      <option value="other">Someone else (type a name)…</option>`;
+  };
   const { root, close } = openModal(isNew ? 'Record loan payment' : 'Edit loan payment', `
     <form class="form">
       ${loans.length > 1 ? `<label>Loan<select name="loanId">${loans.map(l => `<option value="${l.id}" ${l.id === p.loanId ? 'selected' : ''}>${h(l.name || 'Loan')}</option>`).join('')}</select></label>` : ''}
+      <label>Type of payment<select name="kind"><option value="regular" ${p.kind !== 'capital' ? 'selected' : ''}>Monthly repayment (interest, then capital)</option><option value="capital" ${p.kind === 'capital' ? 'selected' : ''}>Capital payment (all of it off the capital)</option></select></label>
+      <fieldset data-cap ${p.kind === 'capital' ? '' : 'hidden'}><legend>Interest on this amount</legend>
+        <label class="check"><input type="radio" name="capFrom" value="date" ${p.capFrom !== 'start' ? 'checked' : ''}> Stops from the payment date <span class="muted small block">How a bank treats an extra payment: interest charged before this date stays.</span></label>
+        <label class="check"><input type="radio" name="capFrom" value="start" ${p.capFrom === 'start' ? 'checked' : ''}> None at all <span class="muted small block">Counts as off the loan from the day it started${loanById(lid)?.balanceOverrideDate ? ' (or from the bank statement date)' : ''}, e.g. a lump sum paid at the start.</span></label>
+      </fieldset>
       <div class="two"><label>Date<input type="date" name="date" value="${h(p.date)}" required></label><label>Amount<input type="number" step="0.01" inputmode="decimal" name="amount" value="${h(p.amount)}" required></label></div>
-      <label>Note<input name="note" value="${h(p.note)}" placeholder="e.g. Monthly debit order, extra payment"></label>
-      ${state.settings.loanFromAccount ? '<p class="muted small">This comes out of the ownership fund balance. You can change this in Settings.</p>' : ''}
+      <label>Paid by<select name="paidBy">${payerOpts(loanById(lid), p.paidBy)}</select></label>
+      <label data-other hidden>Name<input name="otherName" placeholder="Who paid"></label>
+      <label>Note<input name="note" value="${h(p.note)}" placeholder="e.g. Monthly debit order, lump sum from sale"></label>
+      <p class="muted small" data-acct></p>
       <div class="form-actions">${isNew ? '' : `<button type="button" class="btn danger ghost" data-del>${icon('trash')}<span>Delete</span></button>`}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
     </form>`);
   const form = root.querySelector('form');
-  form.loanId?.addEventListener('change', () => { if (isNew) form.amount.value = loanById(form.loanId.value)?.monthlyPayment || ''; });
+  const sync = () => {
+    root.querySelector('[data-cap]').hidden = form.kind.value !== 'capital';
+    root.querySelector('[data-other]').hidden = form.paidBy.value !== 'other';
+    const acct = !form.paidBy.value;
+    root.querySelector('[data-acct]').textContent = acct ? (state.settings.loanFromAccount ? 'Paid from the aircraft account: it comes off the ownership fund balance.' : 'Loan payments are not counted in the account balance (see Settings).') : 'Paid directly by this person: the aircraft account balance does not change.';
+  };
+  form.addEventListener('change', sync); sync();
+  form.loanId?.addEventListener('change', () => { if (isNew) form.amount.value = loanById(form.loanId.value)?.monthlyPayment || ''; form.paidBy.innerHTML = payerOpts(loanById(form.loanId.value), form.paidBy.value); sync(); });
+  form.kind.addEventListener('change', () => { if (isNew && form.kind.value === 'capital' && Number(form.amount.value) === Number(loanById(form.loanId?.value || lid)?.monthlyPayment)) form.amount.value = ''; });
   form.onsubmit = async ev => {
     ev.preventDefault();
-    const rec = { ...p, ...formData(form) };
+    const v = formData(form);
+    if (v.paidBy === 'other') { const n = (v.otherName || '').trim(); if (!n) return toast('Type who paid', 'warn'); v.paidBy = 'name:' + n; }
+    delete v.otherName;
+    if (v.kind !== 'capital') delete v.capFrom;
+    const rec = { ...p, ...v };
+    if (rec.kind !== 'capital') delete rec.capFrom;
     if (isNew) state.loanPayments.push(rec); else state.loanPayments[state.loanPayments.findIndex(x => x.id === p.id)] = rec;
     await save(); close(); toast('Payment saved', 'good');
   };
