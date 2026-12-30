@@ -139,14 +139,15 @@ export function categorySpend(s, fromISO, toISO) {
 // ---------- Goals ----------
 // Each goal grows by itself: at the start of every month it gets its share, the amount still needed
 // spread over the months left (that month up to the target month). `saved` is the amount on hand at
-// the end of month `savedAt`; typing a new amount or adding to it moves that starting point to now,
+// the start of month `fromMonth` (that month's share not yet in it); typing a new amount or adding to it moves that point to next month,
 // so earlier months never change. Goals made before this existed start from December 2026.
 export const GOAL_START = '2026-12';
+export const nextMonthKey = (k = monthKey()) => keyFromIdx(mIdx(k) + 1);
 export function goalSchedule(g, s, untilKey = monthKey()) {
   const target = s ? eff(s, g.target, g.vatMode) : Number(g.target) || 0, base = Number(g.saved) || 0;
-  const from = g.savedAt || GOAL_START, tgt = g.targetDate ? mIdx(g.targetDate) : null;
+  const from = g.fromMonth || g.savedAt || GOAL_START, tgt = g.targetDate ? mIdx(g.targetDate) : null;
   const allocs = []; let saved = base;
-  for (let i = mIdx(from) + 1; i <= mIdx(untilKey); i++) {
+  for (let i = mIdx(from); i <= mIdx(untilKey); i++) {
     if (tgt === null || i > tgt) break;
     const left = tgt - i + 1, amt = Math.round(Math.max(0, target - saved) / left * 100) / 100;
     if (amt <= 0) break;

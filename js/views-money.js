@@ -94,7 +94,7 @@ export const home = {
 
       <section class="card">
         <header class="card-head"><h3>Savings & upcoming costs</h3><a href="#/goals" class="link">Plan ${icon('chevron')}</a></header>
-        ${goals.length ? goals.map(g => `<div class="goal-mini"><div class="row"><span class="grow">${h(g.name)}</span><b>${Math.round(g.pct)}%</b></div>${progress(g.pct)}<div class="muted small">${money(g.remaining, { dec: 0 })} to go · ${fmtDuration(g.monthsLeft)} left · save ${moneyShort(g.perMonth)}/mo</div></div>`).join('') : '<p class="muted">No goals yet.</p>'}
+        ${goals.length ? goals.map(g => `<div class="goal-mini"><div class="row"><span class="grow">${h(g.name)}</span><b>${money(g.saved, { dec: 0 })}</b></div>${progress(Math.max(g.pct, g.saved > 0 ? 1 : 0))}<div class="muted small">${g.pct >= 1 ? Math.round(g.pct) + '% · ' : ''}${money(g.remaining, { dec: 0 })} to go · ${fmtDuration(g.monthsLeft)} left · save ${moneyShort(g.perMonth)}/mo</div></div>`).join('') : '<p class="muted">No goals yet.</p>'}
       </section>
 
 
@@ -817,7 +817,7 @@ function addSaved(g) {
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Add</button></div></form>`);
   root.querySelector('form').onsubmit = async ev => {
     ev.preventDefault();
-    g.autoLog = C.goalLog(g, state); g.saved = Math.round((C.goalCalc(g, state).saved + (Number(ev.target.amt.value) || 0)) * 100) / 100; g.savedAt = monthKey();
+    g.autoLog = C.goalLog(g, state); g.saved = Math.round((C.goalCalc(g, state).saved + (Number(ev.target.amt.value) || 0)) * 100) / 100; g.fromMonth = C.nextMonthKey();
     await save(); close(); toast('Saved amount updated', 'good');
   };
 }
@@ -830,21 +830,21 @@ function goalForm(existing) {
       <label>Name<input name="name" value="${h(g.name)}" required placeholder="e.g. Engine overhaul"></label>
       <div class="two"><label>Amount needed<input type="number" step="1" inputmode="decimal" name="target" value="${h(g.target)}" required></label><label>VAT${vatSel('vatMode', g.vatMode)}</label></div>
       <label>Needed by<input type="date" name="targetDate" value="${h(g.targetDate)}" required></label>
-      <label>Saved so far${isNew ? '' : ' (including this month)'}<input type="number" step="0.01" inputmode="decimal" name="saved" value="${h(Math.round((Number(g.saved) || 0) * 100) / 100)}"><span class="muted small">${isNew ? 'From next month the goal gets its monthly share automatically.' : 'The monthly share is added on the 1st of each month. Change this only to correct it.'}</span></label>
+      <label>Saved so far${isNew ? '' : ' (including this month)'}<input type="number" step="0.01" inputmode="decimal" name="saved" value="${h(Math.round((Number(g.saved) || 0) * 100) / 100)}"><span class="muted small">${isNew ? 'This month\'s share is added straight away, then a share on the 1st of every month.' : 'The monthly share is added on the 1st of each month. Change this only to correct it.'}</span></label>
       <div class="calc-preview" data-preview></div>
       <label>Notes<textarea name="notes" rows="2">${h(g.notes)}</textarea></label>
       <div class="form-actions">${isNew ? '' : `<button type="button" class="btn danger ghost" data-del>${icon('trash')}<span>Delete</span></button>`}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
     </form>`);
   const form = root.querySelector('form');
   const upd = () => {
-    const v = formData(form), r = C.goalCalc({ ...g, ...v, savedAt: monthKey() }, state);
+    const v = formData(form), r = C.goalCalc({ ...g, ...v, fromMonth: isNew ? monthKey() : C.nextMonthKey() }, state);
     root.querySelector('[data-preview]').innerHTML = v.target && v.targetDate ? `${icon('target')}<div><b>${fmtDuration(r.monthsLeft)}</b> to go. Save <b>${money(r.perMonth)}</b> per month, which is <b>${money(r.perMonth / Math.max(1, state.partners.length))}</b> per partner.</div>` : '';
   };
   form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
   bindVatHint(root, '[name="target"]', '[name="vatMode"]');
   form.onsubmit = async ev => {
     ev.preventDefault();
-    const rec = { ...g, ...formData(form), savedAt: monthKey(), autoLog: isNew ? [] : C.goalLog(existing, state) };
+    const rec = { ...g, ...formData(form), fromMonth: isNew ? monthKey() : C.nextMonthKey(), autoLog: isNew ? [] : C.goalLog(existing, state) };
     rec.saved = Math.round((Number(rec.saved) || 0) * 100) / 100;
     if (isNew) state.goals.push(rec); else state.goals[state.goals.findIndex(x => x.id === g.id)] = rec;
     await save(); close(); toast('Saved', 'good');
@@ -882,6 +882,7 @@ export const loan = {
         <a href="#/loan?id=${L.id}" class="loan-open">
           <div class="big-num">${money(st.balance)}</div>
           ${progress(st.pctPaid, 'good')}
+          ${st.accrued > 0.5 ? `<p class="small">${money(st.balance - st.accrued, { dec: 0 })} capital + <b>${money(st.accrued, { dec: 0 })}</b> interest built up since the last payment${C.loanPays(state, L).some(p => p.kind !== 'capital' || p.capFrom !== 'start') ? '' : ' (from the start date)'}, which the next repayment covers first</p>` : ''}
           <p class="muted small">${Math.round(st.pctPaid)}% of ${money(L.principal, { dec: 0 })} paid off · ${Number(L.rate).toFixed(2)}% · ${money(L.monthlyPayment, { dec: 0 })} a month</p>
           ${(L.repayers || []).length ? (() => { const rs = shareRows(L, monthKey()), n = rs.filter(x => x.share).length; return `<p class="small">${fmtMonth(monthKey())}: <b class="${n < rs.length ? '' : 'pos'}">${n} of ${rs.length} paid</b>${n < rs.length ? ` · waiting for ${h(rs.filter(x => !x.share).map(x => x.name).join(', '))}` : ''}</p>`; })() : ''}
           <p class="small"><b>${st.balance <= 0.5 ? 'Paid off' : st.neverPaysOff ? 'Repayment does not cover the interest' : `${fmtDuration(st.monthsLeft)} left · paid off ${fmtDate(st.payoffDate, { month: 'short', year: 'numeric' })}`}</b> <span class="link">Details ${icon('chevron')}</span></p>
@@ -920,6 +921,7 @@ function loanDetail(L) {
         <h3>Outstanding balance</h3>
         <div class="big-num">${money(st.balance)}</div>
         ${progress(st.pctPaid, 'good')}
+        ${st.accrued > 0.5 ? `<p class="small">${money(st.balance - st.accrued, { dec: 0 })} capital + <b>${money(st.accrued, { dec: 0 })}</b> interest built up since the last payment${C.loanPays(state, L).some(p => p.kind !== 'capital' || p.capFrom !== 'start') ? '' : ' (from the start date)'}, which the next repayment covers first</p>` : ''}
         <p class="muted small">${Math.round(st.pctPaid)}% of ${money(L.principal, { dec: 0 })} paid off${L.lender ? ' · ' + h(L.lender) : ''}</p>
         <dl class="kv">
           <dt>Interest rate</dt><dd>${Number(L.rate).toFixed(2)}% p.a.</dd>
