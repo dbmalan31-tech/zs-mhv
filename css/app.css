@@ -737,3 +737,9 @@ body.cockpit .view-reference .ref-card.folded .ref-fold h3 { font-size: 1.2rem; 
   .rpt .sum { width: 60%; } .rpt .sum .b td { font-weight: 700; } .rpt .sum .big td { font-size: 11pt; border-top: 1pt solid #000; }
   @page { margin: 14mm; }
 }
+
+/* savings goals: set aside money */
+.kv dt.sub, .kv dd.sub { font-size: .84rem; color: var(--muted); padding-left: 12px; }
+.kv dd.sub.neg { color: var(--bad); }
+.goal-hist { margin: 4px 0 8px; }
+.goal-hist .list { max-height: 220px; overflow: auto; }

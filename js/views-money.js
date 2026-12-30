@@ -357,6 +357,7 @@ export const account = {
         <div class="big-num ${b.total < 0 ? 'neg' : ''}">${money(b.total)}</div>
         <dl class="kv">
           <dt>Ownership fund</dt><dd>${money(b.ownership)}</dd>
+          ${(s.goals || []).length ? (() => { const held = C.setAside(s); return `<dt class="sub">of which set aside for <a class="link" href="#/goals">savings goals</a></dt><dd class="sub">${money(held)}</dd><dt class="sub">of which free to spend</dt><dd class="sub ${b.ownership - held < 0 ? 'neg' : ''}">${money(b.ownership - held)}</dd>`; })() : ''}
           <dt>Flying fund</dt><dd>${money(b.flying)}</dd>
           <dt>Opening balance</dt><dd>${money(s.settings.openingBalance)}</dd>
           <dt>Total received</dt><dd class="pos">${money(b.totalIn - (Number(s.settings.openingBalance) || 0))}</dd>
@@ -661,7 +662,7 @@ function planSection(s) {
   const diff = cur.actual - cur.planTotal;
   const dl = (p, a) => `<span class="small ${a - p > 0.5 ? 'neg' : 'pos'}">${a - p > 0.5 ? `${moneyShort(a - p)} over` : `${moneyShort(p - a)} under`}</span>`;
   const line = (label, p, a) => `<tr><td>${label}</td><td>${moneyShort(p)}</td><td>${moneyShort(a)}<br>${dl(p, a)}</td></tr>`;
-  const pts = fp.points.map(p => ({ ...p, tip: `<b>${fmtMonth(p.key)}</b><dl><dt>Ownership fund</dt><dd>${moneyShort(p.bal)}</dd>${p.maint ? `<dt>Maintenance due</dt><dd>${moneyShort(p.maint)}</dd>` : ''}</dl>` }));
+  const pts = fp.points.map(p => ({ ...p, tip: `<b>${fmtMonth(p.key)}</b><dl><dt>Free to spend</dt><dd>${moneyShort(p.bal)}</dd>${p.held ? `<dt>Set aside for goals</dt><dd>${moneyShort(p.held)}</dd>` : ''}${p.maint ? `<dt>Maintenance due</dt><dd>${moneyShort(p.maint)}</dd>` : ''}</dl>` }));
   const nextBig = fp.points.filter(p => p.maint > 0).sort((a, b) => b.maint - a.maint)[0];
   return `
     <section class="card">
@@ -684,10 +685,10 @@ function planSection(s) {
     </section>
     <section class="card">
       <header class="card-head"><h3>Ownership fund, next 5 years</h3><a class="link" href="#/maintenance">Plan ${icon('chevron')}</a></header>
-      ${fp.firstNeg ? `<div class="notice bad">${icon('alert')}<div>The fund runs out in <b>${fmtMonth(fp.firstNeg)}</b> and drops to <b>${money(fp.low.bal, { dec: 0 })}</b> in ${fmtMonth(fp.low.key)}. About <b>${moneyShort(Math.ceil(fp.perPartner / 50) * 50)} more per partner per month</b> from now keeps it above zero, or move some maintenance later.</div></div>`
+      ${fp.firstNeg ? `<div class="notice bad">${icon('alert')}<div>The free money runs out in <b>${fmtMonth(fp.firstNeg)}</b> and drops to <b>${money(fp.low.bal, { dec: 0 })}</b> in ${fmtMonth(fp.low.key)}. About <b>${moneyShort(Math.ceil(fp.perPartner / 50) * 50)} more per partner per month</b> from now keeps it above zero, or move some maintenance later.</div></div>`
         : `<div class="notice ok">${icon('check')}<div>Contributions keep up. The lowest point is <b>${moneyShort(fp.low.bal)}</b> in ${fmtMonth(fp.low.key)}${nextBig ? `. The biggest single month is ${h(fmtMonth(nextBig.key))} (${moneyShort(nextBig.maint)} of maintenance)` : ''}.</div></div>`}
       ${projectionChart(pts, fp.low)}
-      <p class="muted small">Starts at today's ownership fund (${moneyShort(fp.start)}). Each month adds ${moneyShort(fp.monthlyIn)} in partner contributions and takes off ${moneyShort(fp.monthlyFixed)} fixed costs${fp.loan ? ` and ${moneyShort(fp.loan)} loan repayments` : ''}, plus each item in the maintenance plan in the month it falls due (today's prices). Tap the line for any month.</p>
+      <p class="muted small">Starts at today's ownership fund less the ${moneyShort(fp.held)} set aside for savings goals (${moneyShort(fp.start)} free). Each month's share for the goals is set aside too, so the line shows money free to spend. Each month adds ${moneyShort(fp.monthlyIn)} in partner contributions and takes off ${moneyShort(fp.monthlyFixed)} fixed costs${fp.loan ? ` and ${moneyShort(fp.loan)} loan repayments` : ''}${fp.goalsMonthly ? `, ${moneyShort(fp.goalsMonthly)} a month for savings goals (this month)` : ''}, plus each item in the maintenance plan in the month it falls due (today's prices). Tap the line for any month.</p>
     </section>
     ${er && er.perHour ? `<section class="card">
       <header class="card-head"><h3>Engine overhaul reserve</h3><a class="link" href="#/running">Cost per hour ${icon('chevron')}</a></header>
@@ -778,7 +779,8 @@ export const goals = {
         <div><span class="muted">Available / month</span><b class="${bs.surplus < 0 ? 'neg' : 'pos'}">${moneyShort(bs.surplus)}</b></div>
         <div><span class="muted">${bs.afterGoals < 0 ? 'Shortfall' : 'Spare'}</span><b class="${bs.afterGoals < 0 ? 'neg' : 'pos'}">${moneyShort(Math.abs(bs.afterGoals))}</b></div>
       </div>
-      <p class="muted small">For each goal the app spreads the amount still needed over the months left until its target date. You can change your fixed costs on the <a href="#/budget" class="link">Budget</a> page.</p>
+      <p class="muted small">On the 1st of every month each goal gets its share of the ownership contributions automatically: the amount still needed, spread over the months left until its target date. The money stays in the account and is shown on the <a href="#/account" class="link">Account</a> page as set aside. You can change your fixed costs on the <a href="#/budget" class="link">Budget</a> page.</p>
+      ${gs.length ? `<p class="small">Set aside so far: <b>${money(C.setAside(state))}</b></p>` : ''}
     </section>
     ${section('saving', 'Medium-term savings', 'what we are saving towards')}
     ${section('horizon', 'Major expenses on the horizon', 'amount & date needed')}`;
@@ -787,6 +789,7 @@ export const goals = {
     document.querySelector('[data-act="add-goal"]')?.addEventListener('click', () => goalForm());
     root.querySelectorAll('[data-goal]').forEach(b => b.onclick = () => goalForm(state.goals.find(g => g.id === b.dataset.goal)));
     root.querySelectorAll('[data-addsaved]').forEach(b => b.onclick = ev => { ev.stopPropagation(); addSaved(state.goals.find(g => g.id === b.dataset.addsaved)); });
+    root.querySelectorAll('.goal-hist').forEach(d => d.onclick = ev => ev.stopPropagation());
   }
 };
 function goalCard(g) {
@@ -798,47 +801,51 @@ function goalCard(g) {
     <dl class="kv sm">
       <dt>Still needed</dt><dd>${money(g.remaining, { dec: 0 })}</dd>
       <dt>Needed by</dt><dd>${fmtDate(g.targetDate)} · ${fmtDuration(g.monthsLeft)}</dd>
-      <dt>Save per month</dt><dd><b>${money(g.perMonth)}</b></dd>
+      <dt>${g.startsNext ? 'From next month' : 'This month'}</dt><dd><b>${money(g.perMonth)}</b></dd>
+      ${!g.startsNext && Math.abs(g.nextMonth - g.perMonth) > 1 ? `<dt>From next month</dt><dd>${money(g.nextMonth)}</dd>` : ''}
+      ${g.auto > 0 ? `<dt>Added automatically</dt><dd>${money(g.auto)} <span class="muted small">since ${fmtMonth(g.autoSince)}</span></dd>` : ''}
       <dt>Per partner / month</dt><dd>${money(g.perMonth / Math.max(1, state.partners.length))}</dd>
     </dl>
     ${g.notes ? `<p class="muted small">${h(g.notes)}</p>` : ''}
+    ${g.allocs.length ? `<details class="goal-hist"><summary class="link small">Monthly additions</summary><ul class="list compact">${g.allocs.slice().reverse().map(a => `<li class="row"><span class="grow">${fmtMonth(a.key)}</span><b>${money(a.amount)}</b></li>`).join('')}</ul></details>` : ''}
     <button class="btn small" data-addsaved="${g.id}">${icon('plus')}<span>Add to saved</span></button>
   </article>`;
 }
 function addSaved(g) {
   const { root, close } = openModal(`Add to “${g.name}”`, `<form class="form"><label>Amount set aside<input type="number" name="amt" step="0.01" inputmode="decimal" required autofocus></label>
-    <p class="muted small">This records money set aside for this goal. It stays in the account balance.</p>
+    <p class="muted small">Extra money set aside for this goal, on top of the automatic monthly share. It stays in the account balance.</p>
     <div class="form-actions"><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Add</button></div></form>`);
   root.querySelector('form').onsubmit = async ev => {
     ev.preventDefault();
-    g.saved = (Number(g.saved) || 0) + (Number(ev.target.amt.value) || 0);
+    g.autoLog = C.goalLog(g, state); g.saved = Math.round((C.goalCalc(g, state).saved + (Number(ev.target.amt.value) || 0)) * 100) / 100; g.savedAt = monthKey();
     await save(); close(); toast('Saved amount updated', 'good');
   };
 }
 function goalForm(existing) {
   const isNew = !existing;
-  const g = existing || { id: uid(), kind: 'saving', name: '', target: '', saved: 0, targetDate: '', notes: '' };
+  const g = existing ? { ...existing, saved: C.goalCalc(existing, state).saved } : { id: uid(), kind: 'saving', name: '', target: '', saved: 0, targetDate: '', notes: '' };
   const { root, close } = openModal(isNew ? 'Add goal / future expense' : 'Edit', `
     <form class="form">
       <label>Type<select name="kind"><option value="saving" ${g.kind === 'saving' ? 'selected' : ''}>Medium-term saving</option><option value="horizon" ${g.kind === 'horizon' ? 'selected' : ''}>Major expense on the horizon</option></select></label>
       <label>Name<input name="name" value="${h(g.name)}" required placeholder="e.g. Engine overhaul"></label>
       <div class="two"><label>Amount needed<input type="number" step="1" inputmode="decimal" name="target" value="${h(g.target)}" required></label><label>VAT${vatSel('vatMode', g.vatMode)}</label></div>
       <label>Needed by<input type="date" name="targetDate" value="${h(g.targetDate)}" required></label>
-      <label>Already saved<input type="number" step="0.01" inputmode="decimal" name="saved" value="${h(g.saved)}"></label>
+      <label>Saved so far${isNew ? '' : ' (including this month)'}<input type="number" step="0.01" inputmode="decimal" name="saved" value="${h(Math.round((Number(g.saved) || 0) * 100) / 100)}"><span class="muted small">${isNew ? 'From next month the goal gets its monthly share automatically.' : 'The monthly share is added on the 1st of each month. Change this only to correct it.'}</span></label>
       <div class="calc-preview" data-preview></div>
       <label>Notes<textarea name="notes" rows="2">${h(g.notes)}</textarea></label>
       <div class="form-actions">${isNew ? '' : `<button type="button" class="btn danger ghost" data-del>${icon('trash')}<span>Delete</span></button>`}<span class="grow"></span><button type="button" class="btn ghost" data-close>Cancel</button><button class="btn primary">Save</button></div>
     </form>`);
   const form = root.querySelector('form');
   const upd = () => {
-    const v = formData(form), r = C.goalCalc({ ...g, ...v }, state);
+    const v = formData(form), r = C.goalCalc({ ...g, ...v, savedAt: monthKey() }, state);
     root.querySelector('[data-preview]').innerHTML = v.target && v.targetDate ? `${icon('target')}<div><b>${fmtDuration(r.monthsLeft)}</b> to go. Save <b>${money(r.perMonth)}</b> per month, which is <b>${money(r.perMonth / Math.max(1, state.partners.length))}</b> per partner.</div>` : '';
   };
   form.addEventListener('input', upd); form.addEventListener('change', upd); upd();
   bindVatHint(root, '[name="target"]', '[name="vatMode"]');
   form.onsubmit = async ev => {
     ev.preventDefault();
-    const rec = { ...g, ...formData(form) };
+    const rec = { ...g, ...formData(form), savedAt: monthKey(), autoLog: isNew ? [] : C.goalLog(existing, state) };
+    rec.saved = Math.round((Number(rec.saved) || 0) * 100) / 100;
     if (isNew) state.goals.push(rec); else state.goals[state.goals.findIndex(x => x.id === g.id)] = rec;
     await save(); close(); toast('Saved', 'good');
   };

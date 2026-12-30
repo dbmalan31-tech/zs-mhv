@@ -137,15 +137,40 @@ export function categorySpend(s, fromISO, toISO) {
 }
 
 // ---------- Goals ----------
+// Each goal grows by itself: at the start of every month it gets its share, the amount still needed
+// spread over the months left (that month up to the target month). `saved` is the amount on hand at
+// the end of month `savedAt`; typing a new amount or adding to it moves that starting point to now,
+// so earlier months never change. Goals made before this existed start from December 2026.
+export const GOAL_START = '2026-12';
+export function goalSchedule(g, s, untilKey = monthKey()) {
+  const target = s ? eff(s, g.target, g.vatMode) : Number(g.target) || 0, base = Number(g.saved) || 0;
+  const from = g.savedAt || GOAL_START, tgt = g.targetDate ? mIdx(g.targetDate) : null;
+  const allocs = []; let saved = base;
+  for (let i = mIdx(from) + 1; i <= mIdx(untilKey); i++) {
+    if (tgt === null || i > tgt) break;
+    const left = tgt - i + 1, amt = Math.round(Math.max(0, target - saved) / left * 100) / 100;
+    if (amt <= 0) break;
+    saved += amt; allocs.push({ key: keyFromIdx(i), amount: amt });
+  }
+  return { target, base, from, saved, allocs };
+}
 export function goalCalc(g, s) {
-  const target = s ? eff(s, g.target, g.vatMode) : Number(g.target) || 0, saved = Number(g.saved) || 0;
+  const sc = goalSchedule(g, s), now = mIdx(monthKey()), target = sc.target, saved = sc.saved;
   const remaining = Math.max(0, target - saved);
   const monthsLeft = g.targetDate ? Math.max(0, monthsBetween(todayISO(), g.targetDate)) : 0;
-  const wholeMonths = Math.max(1, Math.ceil(monthsLeft));
-  const perMonth = remaining <= 0 ? 0 : (monthsLeft <= 0 ? remaining : remaining / wholeMonths);
+  const tgt = g.targetDate ? mIdx(g.targetDate) : null;
+  // this month's share once it has been added; for a goal started this month, next month's share
+  const all = [...(g.autoLog || []).filter(a => !sc.allocs.some(b => b.key === a.key)), ...sc.allocs];
+  const thisMonth = all.find(a => a.key === monthKey());
+  const perMonth = thisMonth ? thisMonth.amount : remaining <= 0 || tgt === null ? 0 : tgt <= now ? remaining : remaining / (tgt - now);
+  const nextMonth = remaining <= 0.005 || tgt === null || tgt <= now ? 0 : remaining / (tgt - now);
   const pct = target > 0 ? Math.min(100, saved / target * 100) : 0;
-  return { ...g, remaining, monthsLeft, perMonth, pct, overdue: monthsLeft <= 0 && remaining > 0 };
+  return { ...g, saved, base: sc.base, nextMonth, savedAt: sc.from, auto: Math.round(all.reduce((t, a) => t + a.amount, 0) * 100) / 100, allocs: all, remaining, monthsLeft, perMonth, pct,
+    overdue: monthsLeft <= 0 && remaining > 0.005, startsNext: !thisMonth, autoSince: all[0]?.key || sc.from };
 }
+// When the starting amount is moved to now, keep the monthly additions made so far for the history.
+export const goalLog = (g, s) => goalCalc(g, s).allocs.map(a => ({ key: a.key, amount: a.amount }));
+export const setAside = s => sum(goalCalcs(s), g => g.saved);
 export const goalCalcs = s => s.goals.map(g => goalCalc(g, s));
 
 // ---------- Loan ----------
@@ -312,24 +337,28 @@ export function planVsActual(s) {
 // contributions, less fixed costs, each maintenance item in the month it falls due, and loan repayments
 // if they come out of this account. Shows whether contributions keep up.
 export function fundProjection(s) {
-  const now = mIdx(monthKey()), bs = budgetSummary(s), start = balances(s).ownership;
+  const now = mIdx(monthKey()), bs = budgetSummary(s), held0 = setAside(s), start = balances(s).ownership - held0;
+  // each goal's monthly share for the next five years, kept apart from the free money
+  const gAlloc = {};
+  for (const g of s.goals || []) for (const x of goalSchedule(g, s, keyFromIdx(now + PLAN_MONTHS)).allocs) { const k = mIdx(x.key); if (k > now) gAlloc[k] = (gAlloc[k] || 0) + x.amount; }
+  let held = held0;
   const due = {};
   for (const o of maintenancePlan(s).items) { const k = Math.max(now, mIdx(o.due)); due[k] = (due[k] || 0) + o.costDue; }
   const loan = s.settings.loanFromAccount ? loansSummary(s).monthly : 0;
   let bal = start, low = { bal: start, key: monthKey() }, firstNeg = null;
-  const points = [{ key: monthKey(), bal: start, out: 0 }];
+  const points = [{ key: monthKey(), bal: start, out: 0, held: held0 }];
   for (let i = 1; i <= PLAN_MONTHS; i++) {
-    const idx = now + i, out = bs.monthlyBudget + loan + (due[idx] || 0);
-    bal += bs.ownershipIncome - out;
+    const idx = now + i, goals = gAlloc[idx] || 0, out = bs.monthlyBudget + loan + (due[idx] || 0) + goals;
+    bal += bs.ownershipIncome - out; held += goals;
     const key = keyFromIdx(idx);
-    points.push({ key, bal, out, maint: due[idx] || 0 });
+    points.push({ key, bal, out, maint: due[idx] || 0, goals, held });
     if (bal < low.bal) low = { bal, key };
     if (bal < 0 && !firstNeg) firstNeg = key;
   }
   // extra per partner per month that keeps the lowest point at zero
   const shortfall = low.bal < 0 ? -low.bal : 0, lowIdx = mIdx(low.key) - now;
   const perPartner = shortfall && lowIdx > 0 ? shortfall / lowIdx / Math.max(1, s.partners.length) : 0;
-  return { points, start, low, firstNeg, end: bal, perPartner, monthlyIn: bs.ownershipIncome, monthlyFixed: bs.monthlyBudget, loan };
+  return { points, start, held: held0, low, firstNeg, end: bal, perPartner, monthlyIn: bs.ownershipIncome, monthlyFixed: bs.monthlyBudget, loan, goalsMonthly: bs.goalsMonthly };
 }
 
 // The engine overhaul is paid from an hourly reserve: what should be set aside by now (hours since
