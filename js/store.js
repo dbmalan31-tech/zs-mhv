@@ -1,5 +1,5 @@
 import { kvGet, kvSet } from './db.js';
-import { pohRefs, mhvRefs, aircraftCard, AIRCRAFT_FILL, POH_VERSION } from './poh.js';
+import { pohRefs, mhvRefs, aircraftCard, AIRCRAFT_FILL, POH_VERSION, applyPohV3 } from './poh.js';
 import { applyPart91, PART91_VERSION } from './part91.js';
 import { tachDefaults, TT_DONE, forecastItems, runningDefaults, FORECAST_VERSION } from './forecast.js';
 
@@ -209,6 +209,7 @@ async function migratePoh() {
   }
   state.refs.forEach(r => { r.section ||= 'other'; r.kind ||= 'list'; });
   if ((state.pohVersion || 0) < 2) applyMhvDetails();
+  if ((state.pohVersion || 0) < 3) applyPohV3(state.refs);
   state.pohVersion = POH_VERSION;
   await save({ quiet: true });
 }

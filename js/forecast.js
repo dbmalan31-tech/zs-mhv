@@ -42,7 +42,7 @@ export function forecastItems() {
 // so the hourly rate only counts oil top-ups, to avoid counting them twice.
 export function runningDefaults() {
   return {
-    fuelBurnLph: 36,          // ≈ 9.5 US gal/h, POH 75% cruise (POH 4-5)
+    fuelBurnLph: 36,          // ≈ 9.5 US gal/h, POH 75% cruise (POH 4-12)
     avgasPerL: 34,            // update with the current pump price
     oilLph: 0.25,             // top-up oil used per flight hour
     oilPerL: 220,

@@ -1,15 +1,18 @@
-// Quick-reference content transcribed from the American Champion Super Decathlon (8KCAB) Pilot's Operating Manual
-// (file 8KCAB-POH.pdf). Page numbers are the POH's own (section-page). All speeds are MPH as printed in the POH.
+// Quick-reference content checked against Bellanca's own Decathlon Pilot's Operating Manual, 1978-1980 series, issued
+// September 1979, revision A May 1980 (Super Decathlon columns only). First transcribed from the later American
+// Champion manual, which has the same figures. Page numbers are the Bellanca manual's (section-page). Speeds are MPH.
 // ZS-MHV is a Bellanca 8KCAB, S/N 599-80, Lycoming AEIO-360-H1A (180 hp). The aircraft's FAA-approved AFM is the
 // authority wherever it differs from the POH.
 
 const C = 'checklist', L = 'list';
 const card = (id, section, kind, title, page, items, notes = '') => ({
   id: 'poh-' + id, section, kind, title, page, notes, fileIds: [],
-  items: items.map(([label, value], i) => ({ id: `poh-${id}-${i}`, label, value: value ?? '' }))
+  // a third entry names an item added later, so the numbered ids of the others (and saved ticks) never shift
+  items: numbered(items).map(([label, value, key]) => ({ id: `poh-${id}-${key}`, label, value: value ?? '' }))
 });
+function numbered(items) { let n = 0; return items.map(([l, v, key]) => [l, v, key ?? n++]); }
 
-export const POH_VERSION = 2;
+export const POH_VERSION = 3;
 
 export function pohRefs() {
   return [
@@ -40,7 +43,7 @@ export function pohRefs() {
       ['Engine air restart', '80 minimum'],
       ['After in-flight overstress', '70 – 80']
     ]),
-    card('stall', 'limits', L, 'Stall speeds (MPH CAS, power off, 1800 lb)', 'POH 4-2', [
+    card('stall', 'limits', L, 'Stall speeds (MPH CAS, power off, 1800 lb)', 'POH 4-3, 2-7', [
       ['Wings level (0°)', '53'],
       ['20° bank', '55'],
       ['30° bank', '61'],
@@ -65,14 +68,14 @@ export function pohRefs() {
       ['RPM: avoid continuous operation (red arc)', '2000 – 2250'],
       ['RPM: avoid aerobatic operation (red arc)', '2600 – 2700'],
       ['CHT: maximum (red radial)', '500 °F'],
-      ['CHT: green arc', 'up to 500 °F (lower figure illegible in POH scan)'],
+      ['CHT: green arc', '90 – 500 °F'],
       ['Oil temp: green / max', '100 – 245 °F / 245 °F'],
       ['Oil pressure: green arc', '60 – 100 psi'],
       ['Oil pressure: yellow arc', '25 – 60 psi'],
       ['Oil pressure: min / max (red)', '25 / 100 psi'],
       ['Fuel pressure: green / min / max', '14 – 45 / 14 / 45 psi']
     ]),
-    card('fluids', 'limits', L, 'Fuel, oil & servicing', 'POH 1-5, 1-8, 3-15, 6-7, 6-11, 7-2', [
+    card('fluids', 'limits', L, 'Fuel, oil & servicing', 'POH 1-5, 1-8, 3-15, 6-7, 6-11, 7-3, 7-4, 7-6', [
       ['Fuel capacity', '2 × 20 US gal wing tanks, 40 gal usable'],
       ['Gauge reads "E"', 'Remaining fuel cannot be used safely'],
       ['Header tank', '1.5 gal (about 2 min inverted at full power)'],
@@ -140,6 +143,7 @@ export function pohRefs() {
       ['FUSELAGE LEFT: fabric, windows', 'CHECK'],
       ['Fuel belly drain', 'DRAIN & SAMPLE'],
       ['Antennas', 'SECURE'],
+      ['Static source', 'UNOBSTRUCTED', 'static'],
       ['EMPENNAGE: stabiliser & brace wires', 'CHECK'],
       ['Fin, tail light, elevator, trim tab, rudder', 'CHECK'],
       ['Tail wheel', 'CHECK'],
@@ -176,7 +180,8 @@ export function pohRefs() {
       ['Mixture', 'FULL RICH after engine fires'],
       ['Throttle', '1000 – 1200 RPM'],
       ['Oil pressure', 'CHECK within 30 seconds'],
-      ['Electrical & radio switches', 'AS DESIRED']
+      ['Electrical & radio switches', 'AS DESIRED'],
+      ['Brakes', 'RELEASE when ready to taxi', 'brakes']
     ], 'Do not over-prime (fire hazard). Starter: 30 s maximum, then 2 min cooling.'),
     card('flooded', 'normal', C, 'Flooded engine start', 'POH 3-7', [
       ['Electric fuel pump', 'OFF'],
@@ -203,7 +208,8 @@ export function pohRefs() {
       ['Throttle', '1000 RPM'],
       ['Electric fuel pump', 'ON'],
       ['Cabin door & windows', 'CLOSED & LATCHED'],
-      ['Seat belts / harness', 'FASTENED']
+      ['Seat belts / harness', 'FASTENED'],
+      ['Brakes', 'RELEASE when ready, park brake fully OFF', 'brakes']
     ], 'Run up into wind, keep high power to a minimum, stick full aft to prevent nose-over.'),
     card('takeoff', 'normal', C, 'Take-off: normal', 'POH 3-10', [
       ['Throttle', 'FULL, smoothly'],
@@ -227,7 +233,7 @@ export function pohRefs() {
       ['Airspeed', '75 – 80 mph (Vy 80, Vx 58)'],
       ['Electric fuel pump', 'OFF at safe altitude, check fuel pressure in green']
     ]),
-    card('cruise', 'normal', C, 'Cruise', 'POH 3-13, 4-5', [
+    card('cruise', 'normal', C, 'Cruise', 'POH 3-13, 4-12', [
       ['Level off', 'TRIM'],
       ['Airspeed', 'ACCELERATE'],
       ['Power', 'SET (max cruise normally 75%)'],
@@ -235,11 +241,13 @@ export function pohRefs() {
       ['Alternate air', 'Only briefly to check for ice'],
       ['Fuel burn guide (US gal/h)', '75% ≈ 9.5–9.7 · 65% ≈ 8.5–8.8 · 55% ≈ 7.6–7.9']
     ]),
-    card('aerobatics', 'normal', C, 'Before aerobatics', 'POH 1-5, 3-14, 3-15', [
+    card('aerobatics', 'normal', C, 'Before aerobatics', 'POH 1-5, 3-3, 3-14, 3-15', [
       ['Weight & CG', 'WITHIN aerobatic envelope, ≤ 1800 lb'],
       ['Baggage & loose articles', 'NONE'],
       ['Parachutes', 'WORN (strongly recommended)'],
       ['Harnesses', 'TIGHT'],
+      ['Acro harness', 'ALWAYS with the normal lap belt & shoulder strap (no forward crash protection on its own)', 'acro'],
+      ['Acro harness behind front seat', 'CLEAR of the rear stick', 'acrostick'],
       ['Oil quantity', '6 qt minimum'],
       ['Altitude', 'SUFFICIENT for recovery'],
       ['Clearing turns', '90° each way'],
@@ -314,7 +322,7 @@ export function pohRefs() {
       ['If discharge continues', 'Non-essential electrics OFF'],
       ['Land', 'AS SOON AS PRACTICAL'],
       ['Single circuit dead', 'RESET circuit breaker']
-    ], 'The engine keeps running without electrics (only the starter needs them).'),
+    ], 'The engine keeps running without electrics (only the starter needs them). ZS-MHV has circuit breakers only; the POH text describes fuses.'),
     card('em-efato', 'emergency', C, 'Engine failure on take-off', 'POH 2-3', [
       ['RUNWAY REMAINING: throttle', 'CLOSED'],
       ['Land', 'Brake as required'],
@@ -433,9 +441,9 @@ export const AIRCRAFT_FILL = {
 export function mhvRefs() {
   return [
     card('mhv-diff', 'limits', L, 'ZS-MHV vs this POH: differences', 'CRMA 4229, M&B 29 Sep 2025, AFM acceptance 2012', [
-      ['Which manual is legally approved', 'Bellanca OM-601, Sept 1979 issue: SACAA AFM acceptance 22 Aug 2012 (CAA/FOD/FM 0000000544). This POH is the later American Champion manual: where they differ, the AFM wins.'],
-      ['Built by', 'Bellanca Aircraft Corp, 1980 (S/N 599-80), TC A21CE. POH is written for American Champion aircraft.'],
-      ['Engine', 'Lycoming AEIO-360-H1A, S/N L-21329-51A (POH allows H1A or H1B)'],
+      ['Which manual is legally approved', 'Bellanca OM-601, Sept 1979 issue: SACAA AFM acceptance 22 Aug 2012 (CAA/FOD/FM 0000000544). These cards follow the Bellanca Pilot\'s Operating Manual, 1978–1980 series, issued Sept 1979 (revision A, May 1980). Where they differ, the FAA-approved AFM wins.'],
+      ['Built by', 'Bellanca Aircraft Corp, 1980 (S/N 599-80), TC A21CE. The POH covers the 1978–1980 Decathlon, Decathlon CS and Super Decathlon: use the SUPER DECATHLON figures only.'],
+      ['Engine', 'Lycoming AEIO-360-H1A, S/N L-21329-51A: matches the POH'],
       ['Propeller', 'Hartzell HC-C2YR-4CF hub, S/N DN 1855E: same hub as the POH. Blade model is not on our records: check the blade stamp against FC7666A-2.'],
       ['Propeller governor (CSU)', 'Woodward D210688, S/N 1484602Y, overhauled 27 Nov 2025 (not specified in the POH)'],
       ['Magnetos', 'Slick (Champion Aerospace) 4371'],
@@ -444,6 +452,7 @@ export function mhvRefs() {
       ['Airspeed indicator', 'MPH outer scale, knots inner. Markings match the POH (green to 160, yellow 160–200, red 200 mph).'],
       ['Tachometer', 'Placard "avoid continuous operation 2000–2250 RPM": matches the POH'],
       ['Engine instruments', 'Electronics International digital gauges instead of the POH dials: oil pressure/temp with LED bands, EGT/CHT/OAT, and a fuel-flow computer showing gallons used/remaining'],
+      ['Electrical protection', 'Circuit breakers only. The POH describes fuses with spares (POH 2-3, 6-4): on MHV, reset the breaker instead.', 'cb'],
       ['Flight instruments', 'AvMap Ultra electronic attitude display (EFIS), g-meter, VSI, turn coordinator'],
       ['Radios', 'Bendix/King KY 97A COM, Narco AT165 transponder, GPS unit'],
       ['Oil at last service', '8 qt Aeroshell W100, filter 108-2 (25 Nov 2025)']
@@ -470,4 +479,41 @@ export function aircraftCard() {
       .map(([label, value]) => [label, value || AIRCRAFT_FILL[label] || ''])
       .map(([label, value], i) => ({ id: `ref-aircraft-details-${i}`, label, value }))
   };
+}
+
+// v3: moves phones from the American Champion manual to the Bellanca one. Only text nobody has edited is changed:
+// each entry gives the old text, and the new text comes from the cards above.
+const V3 = {
+  'poh-stall': { page: 'POH 4-2' },
+  'poh-engine': { set: { 'CHT: green arc': 'up to 500 °F (lower figure illegible in POH scan)' } },
+  'poh-fluids': { page: 'POH 1-5, 1-8, 3-15, 6-7, 6-11, 7-2' },
+  'poh-preflight': { add: ['static'] },
+  'poh-start': { add: ['brakes'] },
+  'poh-beforeto': { add: ['brakes'] },
+  'poh-cruise': { page: 'POH 3-13, 4-5' },
+  'poh-aerobatics': { page: 'POH 1-5, 3-14, 3-15', add: ['acro', 'acrostick'] },
+  'poh-em-alt': { notes: 'The engine keeps running without electrics (only the starter needs them).' },
+  'poh-mhv-diff': { add: ['cb'], set: {
+    'Which manual is legally approved': 'Bellanca OM-601, Sept 1979 issue: SACAA AFM acceptance 22 Aug 2012 (CAA/FOD/FM 0000000544). This POH is the later American Champion manual: where they differ, the AFM wins.',
+    'Built by': 'Bellanca Aircraft Corp, 1980 (S/N 599-80), TC A21CE. POH is written for American Champion aircraft.',
+    'Engine': 'Lycoming AEIO-360-H1A, S/N L-21329-51A (POH allows H1A or H1B)' } }
+};
+export function applyPohV3(refs) {
+  const fresh = new Map([...pohRefs(), ...mhvRefs()].map(r => [r.id, r]));
+  for (const r of refs) {
+    const p = V3[r.id], n = fresh.get(r.id);
+    if (!p) continue;
+    if (p.page && r.page === p.page) r.page = n.page;
+    if (p.notes && r.notes === p.notes) r.notes = n.notes;
+    for (const [label, old] of Object.entries(p.set || {})) {
+      const i = r.items.find(x => x.label === label && x.value === old);
+      if (i) i.value = n.items.find(x => x.label === label).value;
+    }
+    for (const key of p.add || []) {
+      const id = `${r.id}-${key}`, at = n.items.findIndex(x => x.id === id);
+      if (r.items.some(x => x.id === id)) continue;
+      const prev = r.items.findIndex(x => x.id === n.items[at - 1].id);   // after the same step as in the new card
+      r.items.splice(prev < 0 ? r.items.length : prev + 1, 0, { ...n.items[at] });
+    }
+  }
 }

@@ -264,7 +264,7 @@ export const reference = {
     return `
     <div class="seg ref-tabs" role="tablist">${SECTIONS.map(([k, l]) => `<button role="tab" class="${refTab === k && !refQ.trim() ? 'on' : ''} ${k === 'emergency' ? 'em' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
     <div class="search ref-search">${icon('search')}<input type="search" data-ref-q value="${h(refQ)}" placeholder="Search all cards: oil, restart, Vne…" autocomplete="off" enterkeyhint="search" aria-label="Search the quick reference"></div>
-    ${refTab === 'other' ? '' : `<p class="poh-note">${icon('book')}<span>From the Super Decathlon (8KCAB) POH, page references shown. Speeds in <b>MPH</b>. The FAA-approved AFM for ZS-MHV (S/N 599-80) takes precedence if it differs.</span></p>`}
+    ${refTab === 'other' ? '' : `<p class="poh-note">${icon('book')}<span>From Bellanca's 1978–1980 Super Decathlon POH (issued Sept 1979), page references shown. Speeds in <b>MPH</b>. The FAA-approved AFM for ZS-MHV (S/N 599-80) takes precedence if it differs.</span></p>`}
     ${list.some(r => r.kind === 'checklist') ? `<p class="muted small tick-note">Tap a card's name to open it. Ticks clear automatically 15 minutes after the last tick.</p>` : ''}
     <div data-ref-body>${bodyHTML()}</div>`;
   },
